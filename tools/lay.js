@@ -18,6 +18,17 @@ const FILE = 'file://' + require('path').resolve(__dirname, '..', 'index.html');
       ov:document.documentElement.scrollWidth>window.innerWidth,
       cut:[...document.querySelectorAll('[data-arch]')].some(e=>{const r=e.getBoundingClientRect();
            return r.right>window.innerWidth+1||r.width<40;}) })));
+    // экран карьеры: пять карточек лестницы и кнопки не должны вылезать
+    rows.push(await p.evaluate(()=>{
+      try { localStorage.setItem('klinch.career', JSON.stringify({stage:2,hp:70,wins:2,losses:1})); } catch(e){}
+      careerQuit(); phase='career'; render();
+      const btn=[...document.querySelectorAll('#panel .btn, #panel .card')];
+      const panel=document.getElementById('panel').getBoundingClientRect();
+      return { c:'карьера', n:document.querySelectorAll('#panel .card').length,
+        ov:document.documentElement.scrollWidth>window.innerWidth,
+        cut:btn.some(e=>{const r=e.getBoundingClientRect(); return r.right>window.innerWidth+1||r.left<-1;}),
+        scroll:document.getElementById('panel').scrollHeight>Math.ceil(panel.height)+1 };
+    }));
     for (const [pos,top,who] of CASES){
       const r = await p.evaluate(([pos,top,who])=>{
         game='mma'; mode='pvp'; pick=['wrestler','striker']; newFight();

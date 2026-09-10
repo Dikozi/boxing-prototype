@@ -818,6 +818,9 @@ function loadCode(str){
 /* Автосохранение: код боя после каждого раунда; окончен — снимается. */
 function fightSave(){
   try {
+    /* Карьера хранится отдельным ключом: код боя не помнит здоровье, с
+       которым игрок вышел, и «продолжить» вернуло бы бой с полным. */
+    if(careerOn) return;
     if(isOver() || bouts.length >= MAX_ROUNDS) localStorage.removeItem('klinch.fight');
     else localStorage.setItem('klinch.fight', codeOf());
   } catch(e){}
@@ -5790,6 +5793,7 @@ function screenStart(){
     (sharedCode ? '<button class="btn gold big" data-go="shared">📼 СМОТРЕТЬ ПРИСЛАННЫЙ БОЙ</button>' : '') +
     (fightSaved() ? '<button class="btn big" data-go="resume">⏯ ПРОДОЛЖИТЬ БОЙ</button>' : '') +
     '<button class="btn gold big" data-go="game-klinch">🥊 КЛИНЧ<br><span class="s">бокс в стойке</span></button>' +
+    '<button class="btn big" data-go="career">🏆 КАРЬЕРА<br><span class="s">пять соперников подряд</span></button>' +
     '<button class="btn big" data-go="game-mma">🤼 ММА<br><span class="s">удары, клинч, партер и приёмы</span></button>' +
     '<details><summary>Правила бокса</summary><div class="body">' +
       '<div><b>Атаки</b><br>' +
@@ -5815,6 +5819,32 @@ function screenStart(){
       '<div><b>Приёмы</b><br>Болевой или удушение берётся, затягивается и на третьей ступени — сдача. Под приёмом остаётся два выхода: <span class="k">терпеть</span> (стоит здоровья, но держит сустав) и <span class="k">вырваться</span> (дорого по выносливости). Шанс вырваться никогда не падает ниже 15%, как бы туго ни было.</div>' +
       '<div><b>Бойцы</b><br>Удар, борьба, защита, выносливость — сумма у всех одна. Профильная характеристика не только усиливает свои действия, но и делает их дешевле: борец борется дёшево, ударник дёшево бьёт, и каждый дорого платит в чужой игре.</div>' +
     '</div></details>';
+}
+
+function screenCareer(){
+  var st = careerLoad(), done = st.stage >= CAREER.length, h = '';
+  for(var k = 0; k < CAREER.length; k++){
+    var beat = k < st.stage, now = k === st.stage;
+    h += '<div class="card" style="opacity:' + (beat ? .55 : 1) + ';border-color:' +
+         (now ? 'var(--gold)' : 'var(--line)') + '">' +
+         '<div style="display:flex;align-items:center;gap:10px">' +
+         '<span style="font-size:24px">' + CAREER[k].ico + '</span>' +
+         '<span style="flex:1;min-width:0">' +
+           '<b style="display:block;font-family:var(--disp);letter-spacing:.06em">' + CAREER[k].n + '</b>' +
+           '<span class="sub" style="display:block;margin:2px 0 0;text-align:left">' + CAREER[k].say + '</span></span>' +
+         '<span style="font-size:12px;color:var(--dim)">' + (beat ? '✔' : LVL_NAME[CAREER[k].lvl]) + '</span>' +
+         '</div></div>';
+  }
+  return '<h2>🏆 КАРЬЕРА</h2>' +
+    '<div class="sub">Пять боёв подряд. Между боями восстанавливается половина потерянного здоровья, ' +
+    'но не ниже ' + CAREER_FLOOR + ' — разбитый бой аукнется в следующем.</div>' +
+    '<div class="card"><div class="warnline">' +
+      (done ? '👑 Лестница пройдена. Побед: ' + st.wins + ', поражений: ' + st.losses + '.'
+            : '❤ Выходишь на бой с ' + st.hp + ' здоровья · побед ' + st.wins + ' · поражений ' + st.losses) +
+    '</div></div>' + h +
+    (done ? '' : '<button class="btn gold big" data-go="career-fight">БОЙ С ' + CAREER[st.stage].n + '</button>') +
+    '<button class="btn ghost" data-go="career-reset">НАЧАТЬ КАРЬЕРУ ЗАНОВО</button>' +
+    '<button class="btn ghost" data-go="home">← Назад</button>';
 }
 
 function screenOpp(){
@@ -6142,7 +6172,10 @@ function screenOver(){
   return '<h1>' + v.t + '</h1><div class="sub">' + v.s + '</div>' + say + statCard() +
     '<div class="spacer"></div>' +
     '<button class="btn gold big" data-go="replay">▶ СМОТРЕТЬ ВЕСЬ БОЙ</button>' +
-    '<button class="btn" data-go="share">🔗 ПОДЕЛИТЬСЯ БОЕМ</button>' +
+    /* Бой карьеры не делится кодом: в коде нет здоровья, с которым игрок
+       вышел на ринг, и присланный бой разошёлся бы с настоящим. */
+    (careerOn ? '' : '<button class="btn" data-go="share">🔗 ПОДЕЛИТЬСЯ БОЕМ</button>') +
+    (careerOn ? '<button class="btn gold" data-go="career-next">🏆 К ЛЕСТНИЦЕ</button>' : '') +
     '<button class="btn" data-go="restart">ИГРАТЬ ЗАНОВО</button>';
 }
 
@@ -6581,6 +6614,7 @@ function render(){
   var h = '';
   if(phase === 'start')        h = screenStart();
   else if(phase === 'opp')     h = screenOpp();
+  else if(phase === 'career')  h = screenCareer();
   else if(phase === 'pick')    h = screenPick();
   else if(phase === 'handoff') h = screenHandoff();
   else if(phase === 'choose')  h = screenChoose();
@@ -6618,6 +6652,79 @@ function setBotLevel(l){
   botLevel = LVL_NAME[l] ? l : 'mid';
   try { localStorage.setItem('klinch.bot', botLevel); } catch(e){}
 }
+
+/* =========================================================================
+   КАРЬЕРА: лестница из пяти соперников
+   -------------------------------------------------------------------------
+   Одиночный бой не давал повода сыграть второй раз: соперник всегда один и
+   тот же CPU. Лестница даёт лица, имена, растущую сложность и цену за
+   разбитый бой — между боями восстанавливается только половина потерянного.
+   Правила боя карьера НЕ трогает: меняются лишь имя, палитра соперника,
+   уровень бота и здоровье, с которым игрок выходит на бой.
+   ========================================================================= */
+var CAREER = [
+  {n:'КУВАЛДА',  ico:'🔨', lvl:'easy', say:'Бьёт прямо и много. С него начинают все.',
+   sk:{skin:'#c08a63', skinL:'#e4b58c', hair:'#241309', crop:1, trunk:'#4a1010', trunkL:'#ff8a7a'}},
+  {n:'МАЛЫШ КИМ', ico:'⚡', lvl:'easy', say:'Мелкий и быстрый, любит нырок.',
+   sk:{skin:'#d9b189', skinL:'#f2d6b6', hair:'#12100e', crop:0, trunk:'#3f1230', trunkL:'#ff9ad8'}},
+  {n:'БАРРАКУДА', ico:'🦈', lvl:'mid', say:'Ждёт ошибку и наказывает кроссом.',
+   sk:{skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
+  {n:'ГРАНИТ',    ico:'🗿', lvl:'mid', say:'Держит удар и выматывает корпусом.',
+   sk:{skin:'#6f4526', skinL:'#a8703f', hair:'#0a0705', crop:1, trunk:'#2a2a2f', trunkL:'#b9bec8'}},
+  {n:'КОВАЧ',     ico:'👑', lvl:'hard', say:'Чемпион. Считает твой бой на ход вперёд.',
+   sk:{skin:'#c39a78', skinL:'#e8cbaa', hair:'#6e7280', crop:0, trunk:'#4a3c08', trunkL:'#ffd257'}}
+];
+var CAREER_FLOOR = 45;              // ниже этого на следующий бой не выходят
+var careerOn = false, careerFoe = 0, careerScored = false;
+var SKIN0 = [];                     // нетронутая палитра углов, чтобы возвращать её после карьеры
+for(var _sk = 0; _sk < SKIN.length; _sk++){ var _c = {}; for(var _k in SKIN[_sk]) _c[_k] = SKIN[_sk][_k]; SKIN0.push(_c); }
+function careerLoad(){
+  try {
+    var raw = localStorage.getItem('klinch.career');
+    if(raw){ var o = JSON.parse(raw);
+      if(o && typeof o.stage === 'number') return {stage:clamp(o.stage|0, 0, CAREER.length), hp:clamp(o.hp|0, CAREER_FLOOR, MAX_HP), wins:o.wins|0, losses:o.losses|0}; }
+  } catch(e){}
+  return {stage:0, hp:MAX_HP, wins:0, losses:0};
+}
+function careerSave(st){ try { localStorage.setItem('klinch.career', JSON.stringify(st)); } catch(e){} }
+/* Палитра и имя соперника. Перчатки, ботинки и рефлекс остаются от красного
+   угла — иначе угол перестаёт читаться. */
+function careerSkin(k){
+  var i, key;
+  for(i = 0; i < 2; i++) for(key in SKIN0[i]) SKIN[i][key] = SKIN0[i][key];
+  if(k < 0 || k >= CAREER.length) return;
+  var o = CAREER[k].sk;
+  for(key in o) SKIN[1][key] = o[key];
+  headFaceReset();
+}
+function headFaceReset(){}          // задел: если появится кэш лиц, чистить здесь
+function careerStart(k){
+  var st = careerLoad();
+  careerOn = true; careerFoe = k; careerScored = false;
+  game = 'klinch'; mode = 'cpu'; setBotLevel(CAREER[k].lvl);
+  careerSkin(k);
+  beginFight();
+  F[0].hp = st.hp;                  // разбитый прошлый бой переносится сюда
+  F[1].name = CAREER[k].n; F[1].ico = CAREER[k].ico;
+  document.getElementById('cn1').textContent = F[1].name;   // у соперника карьеры имя вместо «КРАСНЫЙ УГОЛ»
+  syncDisp();
+}
+/* Итог боя записывается ровно один раз, на входе в финальный экран. */
+function careerScore(){
+  if(!careerOn || careerScored) return;
+  careerScored = true;
+  /* Победа считается ровно так же, как её объявляет verdict(): нужно СТОЯТЬ
+     и быть впереди. Двойной нокаут и ничья лестницу не двигают — иначе бой,
+     где игрок сам упал, засчитывался бы пройденным. */
+  var st = careerLoad(), a = F[0].hp, o = F[1].hp;
+  var won = a > 0 && (o <= 0 || a > o);
+  if(won){
+    st.wins++; st.stage = Math.min(CAREER.length, careerFoe + 1);
+    st.hp = clamp(F[0].hp + Math.round((MAX_HP - F[0].hp) * .5), CAREER_FLOOR, MAX_HP);
+  } else { st.losses++; st.hp = MAX_HP; }
+  careerSave(st);
+}
+function careerQuit(){ careerOn = false; careerSkin(-1); }
 function botRandomLegal(i){                          // ошибка лёгкого уровня: любой допустимый ход
   var ids = legal(i), id = ids[Math.floor(Math.random() * ids.length)];
   return ACT[id].level ? {id:id, lvl:Math.random() < .5 ? 'head' : 'body'} : {id:id};
@@ -7013,11 +7120,15 @@ P.addEventListener('click', function(ev){
     return;
   }
   if(go === 'share'){ fightShare(t); return; }
+  if(go === 'career'){ careerQuit(); phase = 'career'; render(); return; }
+  if(go === 'career-fight'){ var cs = careerLoad(); if(cs.stage < CAREER.length) careerStart(cs.stage); render(); return; }
+  if(go === 'career-reset'){ careerSave({stage:0, hp:MAX_HP, wins:0, losses:0}); render(); return; }
+  if(go === 'career-next'){ careerQuit(); replayStop(); newFight(); resetRing(); phase = 'career'; render(); return; }
   if(go === 'game-klinch' || go === 'game-mma'){
     game = go === 'game-mma' ? 'mma' : 'klinch';
     phase = 'opp'; render();
   }
-  else if(go === 'home'){ game = 'klinch'; phase = 'start'; render(); }
+  else if(go === 'home'){ careerQuit(); game = 'klinch'; phase = 'start'; render(); }
   else if(go === 'opp-cpu' || go === 'opp-pvp'){
     mode = go === 'opp-cpu' ? 'cpu' : 'pvp';
     if(game === 'mma'){ pick = ['allrnd','allrnd']; newFight(); active = 0; phase = 'pick'; render(); }
@@ -7026,8 +7137,8 @@ P.addEventListener('click', function(ev){
   else if(go === 'choose'){ phase = 'choose'; render(); }
   else if(go === 'done'){ nextChooser(active + 1); }
   else if(go === 'next'){ round++; startRound(); }
-  else if(go === 'over'){ phase = 'over'; musicPlay('ko'); render(); sndBell(.85); crowdCheer(1.6); }
-  else if(go === 'restart'){ replayStop(); newFight(); resetRing(); phase = 'start'; render(); }
+  else if(go === 'over'){ careerScore(); phase = 'over'; musicPlay('ko'); render(); sndBell(.85); crowdCheer(1.6); }
+  else if(go === 'restart'){ careerQuit(); replayStop(); newFight(); resetRing(); phase = 'start'; render(); }
   else if(go === 'replay'){ replayStart(); }
   else if(go === 'rpPause'){ paused = !paused; musicPause(paused); render(); }
   else if(go === 'rpAgain'){ replayStart(); }
