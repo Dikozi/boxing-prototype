@@ -1356,9 +1356,11 @@ function Boxer(i){
   this.win = null; this.mood = 0; this.tapping = 0; this.broke = null; this.hurt = null;
   this.turned = 0;                              // 0 — лицом к сопернику, 1 — спиной
   /* Объём: удар мотает голову вокруг шеи (hyaw — к зрителю плюс) и клонит к
-     плечу (hroll); yaw — разворот всего тела вокруг опорной стопы. */
+     плечу (hroll); yaw — разворот всего тела вокруг опорной стопы. side —
+     доля стойки боком (0..1), dn — насколько локти висят вниз: таз и колени смотрят на зрителя, нога бьёт в
+     сторону, как у вертушки; spun — пропустившего разворачивает ударом. */
   this.hyaw = new Sp(0, 150, 13); this.hroll = new Sp(0, 170, 15);
-  this.yaw = 0; this.yawT = 0; this.yawH = 0; this.hit3 = null; this.sq3 = null; this.fix = null;
+  this.yaw = 0; this.yaw0 = 0; this.yawT = 0; this.yawH = null; this.side = 0; this.sideT = 0; this.dn = 0; this.dnT = 0; this.spun = null; this.hit3 = null; this.sq3 = null; this.fix = null;
   this.cl3 = 0;                                 // доля клинча со знаком стороны: головы и ноги по глубине
   this.flexA = null; this.flexL = null;         // сторона сгиба локтей и коленей, null — по взгляду
   this.J = null;
@@ -1370,7 +1372,8 @@ Boxer.prototype.reset = function(){
   this.base = POS[this.i];
   this.hx.reset(this.base); this.hy.reset(HIP_Y); this.lean.reset(0); this.head.reset(0);
   this.twist.reset(0); this.pelvis.reset(0); this.bend.reset(0); this.turn3.reset(0);
-  this.hyaw.reset(0); this.hroll.reset(0); this.yaw = 0; this.yawT = 0; this.yawH = 0;
+  this.hyaw.reset(0); this.hroll.reset(0); this.yaw = 0; this.yaw0 = 0; this.yawT = 0; this.yawH = null;
+  this.side = 0; this.sideT = 0; this.dn = 0; this.dnT = 0; this.spun = null;
   this.hit3 = null; this.sq3 = null; this.fix = null;
   this.foot[0].reset(this.base + 11 * f); this.foot[1].reset(this.base - 12.5 * f);
   this.footY[0].reset(FLOOR); this.footY[1].reset(FLOOR);
@@ -1410,7 +1413,7 @@ function ik(ax, ay, tx, ty, l1, l2, bend){
    в плоскости экрана, что и у ik(), ортогонализованный к оси звена: при
    равных z результат совпадает с плоским до единицы, старые позы не
    двигаются; при разных z локоть и колено уходят в глубину честно. */
-function ik3(S, T, l1, l2, bend){
+function ik3(S, T, l1, l2, bend, ro, dn){
   var sz = S.z || 0, dx = T.x - S.x, dy = T.y - S.y, dz = (T.z || 0) - sz;
   var d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.001;
   var dc = Math.min(d, l1 + l2 - 0.01);
@@ -1422,7 +1425,15 @@ function ik3(S, T, l1, l2, bend){
   var pl = Math.sqrt(px * px + py * py + pz * pz);
   if(pl < 1e-4){ px = 0; py = bend; pz = 0; pl = 1; }       // звено смотрит в зрителя
   px /= pl; py /= pl; pz /= pl;
-  return {x:S.x + ax * l1 * c + px * l1 * sn, y:S.y + ay * l1 * c + py * l1 * sn, z:sz + az * l1 * c + pz * l1 * sn,
+  if(dn){                                          // dn — доля «локоть висит вниз»: у стоящего боком сторона сгиба по взгляду задирала его к уху
+    px *= 1 - dn; py = py * (1 - dn) + dn; pz *= 1 - dn; dot = px * ax + py * ay + pz * az;
+    px -= dot * ax; py -= dot * ay; pz -= dot * az; pl = Math.sqrt(px * px + py * py + pz * pz) || 1; px /= pl; py /= pl; pz /= pl;
+  }
+  if(ro){                                          // ro — поворот плоскости сгиба вокруг звена, радианы
+    var cr = Math.cos(ro), sr = Math.sin(ro), qx = ay * pz - az * py, qy = az * px - ax * pz, qz = ax * py - ay * px;
+    px = px * cr + qx * sr; py = py * cr + qy * sr; pz = pz * cr + qz * sr;
+  }
+  return {pole:ro || dn ? {x:px, y:py, z:pz} : null, x:S.x + ax * l1 * c + px * l1 * sn, y:S.y + ay * l1 * c + py * l1 * sn, z:sz + az * l1 * c + pz * l1 * sn,
           ex:S.x + ax * dc, ey:S.y + ay * dc, ez:sz + az * dc};
 }
 
@@ -1456,6 +1467,7 @@ Boxer.prototype.solve = function(ox, oy, it){
      стоит на линии удара, кулак прямого и кросса летит по центру. При
      tw = 0 z = ±4.2, как и было: стойка не меняется. Раньше z повторял
      кривую x зеркально, и переднее плечо на джебе уезжало к зрителю на 8. */
+  if(this.side > .01){ o0 = lerp1(o0, -5.75 * wd, this.side); o1 = lerp1(o1, 5.75 * wd, this.side); }   // боком плечи ровно по обе стороны шеи
   var Ww = 5.94 * wd;                               // 4.2·√2: при tw = 0 оба плеча на ±4.2 по x и по z
   var zs0 = Math.sqrt(Math.max(0, Ww * Ww - o0 * o0)), zs1 = -Math.sqrt(Math.max(0, Ww * Ww - o1 * o1));
   var sh = [
@@ -1481,8 +1493,8 @@ Boxer.prototype.solve = function(ox, oy, it){
        работает как прежде. */
     var ba = this.flexA != null ? this.flexA : (f > 0 ? 1 : -1);
     if(bk && bk.limb === 'arm' && bk.k === k) ba = -ba;
-    var e = ik3(sh[k], h, UPARM, FOREARM, ba);
-    arms.push({sh:sh[k], el:{x:e.x, y:e.y, z:e.z}, hand:{x:e.ex, y:e.ey, z:e.ez}});
+    var e = ik3(sh[k], h, UPARM, FOREARM, ba, 0, this.dn);
+    arms.push({sh:sh[k], el:{x:e.x, y:e.y, z:e.z}, hand:{x:e.ex, y:e.ey, z:e.ez}, pole:e.pole});
   }
   for(k = 0; k < 2; k++){
     var pv = this.pelvis.x;
@@ -1508,8 +1520,8 @@ Boxer.prototype.solve = function(ox, oy, it){
     }
     var bl = this.flexL != null ? this.flexL : (f > 0 ? -1 : 1);
     if(bk && bk.limb === 'leg' && bk.k === k) bl = -bl;
-    var kn = ik3(hipK, ft, THIGH, SHIN, bl);
-    legs.push({hip:hipK, knee:{x:kn.x, y:kn.y, z:kn.z}, foot:{x:kn.ex, y:kn.ey, z:kn.ez}});
+    var kn = ik3(hipK, ft, THIGH, SHIN, bl, this.side > .01 ? -f * this.side * (k ? 1.45 : 1.15) : 0);
+    legs.push({hip:hipK, knee:{x:kn.x, y:kn.y, z:kn.z}, foot:{x:kn.ex, y:kn.ey, z:kn.ez}, pole:kn.pole});
   }
   this.J = {hip:hip, up:up, fw:fw, chest:chest, up1:up1, fw1:fw1, lo:lo, wd:wd,
             neck:neck, shB:shB, head:head, ha:ha, sh:sh, arms:arms, legs:legs};
@@ -1542,8 +1554,8 @@ var CONTACT = {
   hook:      {n:[-.955, .06, .25],  d:8.9,  bd:9.2},
   uppercut:  {n:[-.62, .78, .06],   d:9.2,  bd:9.4, bn:[-.90, .42, .06]},
   crossLand: {n:[-.985, .06, .14],  d:9.3,  bd:9.4},
-  kick:      {n:[-.82, .24, .53],   d:7.9,  bd:8.2, leg:1},
-  spinLand:  {n:[-.975, .18, -.08], d:8.3,  bd:8.4, leg:1},
+  kick:      {n:[-.88, .14, -.45],  d:7.9,  bd:8.2, leg:1, rel:[14, 85], brel:[12, 80]},          // голень приходит из глубины и проходит к зрителю
+  spinLand:  {n:[-.80, .16, .58],   d:8.3,  bd:8.4, bn:[-.99, .10, .10], leg:1, rel:[14, 85], brel:[55, 170]},   // пятка приходит от зрителя и не задерживается
   cpunch:    {n:[-.90, .10, .40],   d:8.6,  bd:8.8}
 };
 /* plan — ещё до удара: перчатки туда только едут, поэтому берётся место, где
@@ -1573,7 +1585,7 @@ function contactPass(){
   for(i = 0; i < 2; i++){
     if(B[i].fix){ B[i].fix = null; B[i].solve(); }           // поза этого кадра — без прошлой поправки
     if(!seq || B[i].rd || B[i].down || B[i].win || !(q = contactOf(i, seq.rec))){ B[i].fix0 = null; continue; }
-    var t = seq.t - seq.imp, w = t < 0 ? sstep(-190, -14, t) : 1 - sstep(60, 250, t);
+    var t = seq.t - seq.imp, rl = CONTACT[q.id][q.lvl === 'body' ? 'brel' : 'rel'] || [60, 250], w = t < 0 ? sstep(-190, -14, t) : 1 - sstep(rl[0], rl[1], t);
     if(t < 0) B[i].fix0 = null;
     if(w <= 0) continue;
     B[i].fix = {k:q.k, leg:q.leg, w:w, q:q}; any = true;
@@ -1626,7 +1638,7 @@ var B = [new Boxer(0), new Boxer(1)];
    а задняя пятка отрывается на выпуске. Считается один раз за кадр, поэтому
    действует и в бою, и в повторе, и не размазана по каждому удару. */
 function bodyMech(b){
-  b.pelvis.set(-b.twist.t * 0.55, 190, 24);
+  b.pelvis.set(-b.twist.t * (0.55 + .5 * b.sideT), 190, 24);     // бьёт боком — таз идёт за плечами
   if(!b.rd && !b.down && b.footY[1].t >= FLOOR - 0.4)
     b.footY[1].set(FLOOR - Math.max(0, b.twist.t) * 3.4, b.footY[1].k, b.footY[1].d);
   if(RP.tk < 1 && RP.tm > 0 && !b.rd && !b.down) applyTrans(b);
@@ -2414,7 +2426,7 @@ function driveHurt(b){
 }
 
 function driveGuard(b){
-  b.yawT = 0; b.yawSet = null;
+  b.yawT = 0; b.yawSet = null; b.sideT = 0; b.dnT = 0;
   b.flexA = null; b.flexL = null;               // стоящему сторона сгиба считается по взгляду
   if(game === 'mma' && RP.pos !== 'stand'){
     if(RP.pos === 'clinch') driveClinchPose(b); else driveGround(b);
@@ -2474,6 +2486,7 @@ function driveGuard(b){
   }
 }
 
+var SPIN0 = .35;                                   // разворот заряженной вертушки, радианы
 function chargeKind(p){ return p ? (p.id === 'spinLand' ? 'spin' : 'cross') : false; }
 
 /* Поза заряженного удара. tn — время внутри размена для лёгкого
@@ -2482,19 +2495,20 @@ function chargePose(b, kind, tn){
   var f = b.face, n = b.J.neck, bob = tn ? Math.sin(tn / 150) : 0;
   if(kind === 'spin'){
     /* Заряженная вертушка читается как подготовка удара НОГОЙ: вес на
-       передней, задняя нога подобрана и приподнята над настилом (колено
-       согнуто), корпус повёрнут спиной, руки в гарде. Раньше боец просто
-       стоял спиной со сведёнными ступнями — было непонятно, что прилетит нога. */
-    b.twist.set(1.15, 175, 23);
-    b.lean.set(0.10, 150, 22);
-    b.head.set(-0.26, 220, 17);                 // смотрит через плечо
+       передней, задняя нога подобрана и приподнята (колено согнуто), спина
+       уже повёрнута к сопернику, взгляд — через плечо на цель. Перчатки
+       собраны перед грудью: отнесённые за шею, они задирали локоть на 15
+       единиц выше плеча. */
+    b.twist.set(-0.35, 175, 23);
+    b.lean.set(0.13, 150, 22);
+    b.head.set(-0.10, 220, 17);
     b.hy.set(HIP_Y + 4.5 + bob * .5, 210, 26);  // подсед на опорной
     b.hx.set(b.base + 2 * f, 130, 21);          // вес над передней стопой
-    handTo(b, 0, n.x + 4 * f, n.y + 1, 230, 26);
-    handTo(b, 1, n.x - 3 * f, n.y - 1, 230, 26);
+    handTo(b, 0, n.x + 10.5 * f, n.y + 3, 230, 26);
+    handTo(b, 1, n.x + 6 * f, n.y + 1, 230, 26);
     footTo(b, 0, b.base + 5 * f, 170, 24);
     footToXY(b, 1, b.base - 8 * f, FLOOR - 11 - bob * 1.4, 170, 24);   // задняя подобрана под удар: колено согнуто, стопа в воздухе
-    b.turned = 1; b.yawT = .62 * f;             // уже закручен спиной: разворот начнётся отсюда
+    b.dnT = .92; b.turned = 1; b.yawT = SPIN0 * f;           // спиной: разворот пойдёт отсюда дальше в ту же сторону
     return;
   }
   /* Заряженный кросс: корпус скручен назад по-настоящему — заднее плечо
@@ -2861,7 +2875,13 @@ function driveActor(i, t, rec){
      в конце тянуло бы тело с настила обратно на ноги. */
   if(b.rd){
     if(b.rd.mode === 'down') driveDown(b);
-    else { driveGuard(b); handTo(b, 0, n.x + 8 * f, n.y + 10, 170, 24); handTo(b, 1, n.x + 2 * f, n.y + 9, 170, 24); }   // руки опустились
+    else {
+      driveGuard(b);
+      var rs = b.rd.st && b.rd.phase === 'sim' ? 1 - sstep(b.rd.st.q.end - 420, b.rd.st.q.end - 80, b.rd.t) : 0;
+      var gd = b.rd.st ? 3 + 7 * rs : 10;                                                       // пришёл в себя — руки снова к голове
+      handTo(b, 0, n.x + (8 + 4 * rs) * f, n.y + gd + 7 * rs, 170, 24);                          // руки опустились
+      handTo(b, 1, n.x + 2 * f, n.y + gd - 1 + 9 * rs, 170, 24);
+    }
     return;
   }
   if(b.win){ driveWin(b); return; }
@@ -3037,133 +3057,14 @@ function driveActor(i, t, rec){
       }
       break;
 
-    case 'kick':
-      /* Удар ногой — три такта, как в жизни: загрузка, подбор колена к груди
-         и выхлёст по дуге. Раньше тактов не было вовсе: стопа ставилась одним
-         вызовом прямо в голову и ехала туда из точки на настиле по прямой
-         (замер давал отклонение от прямой 0.035 при пути 79 единиц), а колено
-         при этом проскакивало 70 градусов за кадр — не движение, а телепорт. */
-      /* Нога идёт кругом, а не вперёд: таз раскрывается от дальней стороны и
-         докручивается в цель к самому контакту. */
-      if(tn > 90 && tn < 520) b.yawSet = f * .95 * sstep(90, 330, tn) * (1 - sstep(330, 505, tn));
-      if(b.yawSet != null) b.yawHS = b.yawSet * .25;
-      if(tn < 250){                                   // загрузка: вес на опорную, корпус закручивается назад
-        b.twist.set(-0.5 - .14 * pw, 200, 24);
-        b.lean.set(-0.17 - .16 * pw, 170, 22);
-        b.hy.set(HIP_Y + 3, 200, 25);
-        b.hx.set(b.base - (2 + 4 * pw) * f, 150, 21);   // таз уводится с линии удара
-        footTo(b, 1, b.base - (12 + wd * 1.5) * f, 200, 24);   // отвод бьющей ноги растёт с силой
-        if(tn > 110){                                 // опорная встаёт заранее, таз придёт к ней
-          var kx0 = stepTo(function(){
-            return lungeLeg(b, targetPoint(i, rec), HIP_Y + (kl === 'head' ? -1.5 : 1),
-                            kl === 'head' ? 29 : 34); });
-          stepAir(b, 0, hopFrom(0, 'f'), kx0 + 5 * f, (tn - 110) / 220, 4, 720, 38);   // подшаг — по воздуху, а не волоком
-        }
-        handTo(b, 0, n.x + 8 * f, n.y - 2, 220, 25);
-        handTo(b, 1, n.x + 2 * f, n.y - 4, 220, 25);
-      } else if(tn < 395){                            // подбор: колено к груди, стопа собрана под таз
-        b.twist.set(-0.15, 230, 24);
-        b.lean.set(-0.30, 200, 22);
-        b.hy.set(HIP_Y, 240, 25);
-        /* Таз догоняет опорную ногу уже на подборе: раньше весь ход вперёд
-           приходился на выхлёст, и корпус проскакивал его рывком. */
-        var kx2 = stepTo(function(){ return lungeLeg(b, targetPoint(i, rec), HIP_Y + (kl === 'head' ? -1.5 : 1), kl === 'head' ? 29 : 34); });
-        b.hx.set(b.base + (kx2 - b.base) * .6, 150, 22); stepAir(b, 0, hopFrom(0, 'f'), kx2 + 5 * f, (tn - 110) / 220, 4, 720, 38);
-        footToXY(b, 1, b.J.hip.x + 9 * f, b.J.hip.y - 3, 480, 30);
-        handTo(b, 0, n.x + 11 * f, n.y + 2, 230, 25);
-        handTo(b, 1, n.x - 9 * f, n.y - 3, 230, 25);
-      } else if(tn < 790){                            // выхлёст по дуге из подбора в цель
-        p = targetPoint(i, rec);
-        var hiK = HIP_Y + (kl === 'head' ? -1.5 : 1);
-        var kx = stepTo(function(){ return lungeLeg(b, p, hiK, kl === 'head' ? 29 : 34); });
-        b.hy.set(hiK, 260, 24);
-        b.hx.set(kx, 195, 23);
-        b.twist.set(0.8, 300, 22);
-        b.lean.set(kl === 'head' ? -0.44 : -0.22, 250, 21);
-        var kFrom = {x:kx + 9 * f, y:hiK - 3};
-        arcFoot(b, 1, kFrom, p, (tn - 395) / 100, -30 * f, 900, 39);
-        footToZ(b, 1, 8 * Math.sin(Math.PI * clamp((tn - 395) / 100, 0, 1)), 900, 40);   // проходит перед корпусом
-        stepAir(b, 0, hopFrom(0, 'f'), kx + 5 * f, 1, 4, 720, 38);           // опорная уже стоит
-        handTo(b, 0, n.x + 12 * f, n.y + 5, 230, 25);   // руки разводятся на равновесие
-        handTo(b, 1, n.x - 14 * f, n.y - 2, 230, 25);
-      } else if(tn < 1160){                           // нога возвращается на настил
-        b.twist.set(0, 240, 24);
-        footToXY(b, 1, b.base - 12 * f, FLOOR, 420, 30);
-        stepAir(b, 0, hopFrom(0, 'bf'), b.base + 11 * f, (tn - 900) / 190, 2.5, 900, 42);
-      }
-      break;
+    case 'kick': driveRound(b, i, tn, rec, kl, stepTo, hopFrom); break;
 
     case 'spin':                                     // замах: спиной, задняя нога подобрана под удар
       b.charge = 'spin';
       chargePose(b, 'spin', tn);
       break;
 
-    case 'spinLand':
-      /* Полный оборот вокруг опорной стопы. Угол ведётся от закрученной позы
-         к нулю ровно к попаданию: нога приходит туда, куда её ставит поза, а
-         тело успевает показать спину. Голова ловит цель раньше плеч. */
-      if(tn < 520){
-        var su = clamp((tn - 20) / 465, 0, 1), se = su * su * (3 - 2 * su); se = se * .6 + su * su * .4;
-        b.yawSet = f * (6.2832 + .62) * (1 - se);
-        b.yawHS = f * (6.2832 + .62) * (1 - Math.min(1, se * 1.32));
-      }
-      if(tn < 150){                                   // отвод: нога уходит назад, разворот начинается
-        b.charge = 'spin';
-        b.turned = 1;
-        b.twist.set(0.9, 220, 23);
-        b.lean.set(-0.14, 200, 22);
-        b.hy.set(HIP_Y + 3, 230, 25);
-        footTo(b, 1, b.base - (10 + wd * .8) * f, 230, 25);    // самый тяжёлый удар — самый длинный отвод
-        if(tn > 80){                                  // опорная под разворот встаёт первой
-          var sx0 = stepTo(function(){
-            return lungeLeg(b, targetPoint(i, rec), HIP_Y - (kl === 'head' ? 1.5 : 0),
-                            kl === 'head' ? 24 : 31); });
-          stepFoot(b, 0, sx0 - 1 * f, 300, 26);
-        }
-        handTo(b, 0, n.x + 4 * f, n.y + 2, 250, 26);
-        handTo(b, 1, n.x - 6 * f, n.y, 250, 26);
-      } else if(tn < 290){                            // колено собирается к груди, разворот доходит
-        b.charge = 'spin';
-        b.turned = 1;
-        b.twist.set(1.35, 240, 22);
-        b.lean.set(-0.02, 200, 22);
-        b.head.set(-0.34, 240, 17);
-        b.hy.set(HIP_Y + 1, 240, 25);
-        footToXY(b, 1, b.base - 3 * f, FLOOR - 30, 620, 30);   // подобрано, а не отставлено назад
-        handTo(b, 0, n.x + 1 * f, n.y + 5, 250, 26);
-        handTo(b, 1, n.x - 4 * f, n.y + 3, 250, 26);
-      } else if(tn < 820){
-        /* Удар. Главное здесь — качели: корпус складывается вперёд-вниз почти
-           в горизонталь, голова уходит вниз и от цели, нога уходит вверх на
-           цель, и вместе они лежат на одной прямой через таз. Опорная нога
-           выпрямляется под тазом, руки висят вниз-назад для противовеса. */
-        p = targetPoint(i, rec);
-        var hiS = HIP_Y - (kl === 'head' ? 1.5 : 0);
-        var sx = stepTo(function(){ return lungeLeg(b, p, hiS, kl === 'head' ? 24 : 31); });
-        b.turned = 0;                                // голова довернулась обратно на цель
-        b.hy.set(hiS, 280, 24);
-        b.hx.set(sx, 200, 23);
-        b.twist.set(1.5, 330, 21);
-        b.lean.set(kl === 'head' ? -1.18 : -0.72, 210, 20);
-        b.head.set(kl === 'head' ? 0.62 : 0.40, 200, 16);      // смотрит на цель из-под себя
-        /* Вертушка — самый круговой удар в игре, а шла почти по прямой
-           (замер: отклонение 0.079 при пути 76 единиц). Стопа обходит корпус
-           по дуге из подобранного положения. */
-        var sFrom = {x:sx - 3 * f, y:FLOOR - 30};
-        arcFoot(b, 1, sFrom, p, (tn - 290) / 200, -34 * f, 1050, 40);
-        footToZ(b, 1, -8 * Math.sin(Math.PI * clamp((tn - 290) / 200, 0, 1)), 900, 40);   // обходит корпус сзади
-        stepFoot(b, 0, sx - 1 * f, 300, 26);
-        handTo(b, 0, n.x - 7 * f, n.y + 11, 240, 25);
-        handTo(b, 1, n.x - 13 * f, n.y + 7, 240, 25);
-        b.charge = false;
-      } else if(tn < 1220){                           // раскладывается обратно в стойку
-        b.twist.set(0, 240, 24);
-        b.lean.set(0.02, 190, 21);
-        b.head.set(0, 240, 17);
-        footToXY(b, 1, b.base - 13 * f, FLOOR, 430, 30);
-        b.charge = false;
-      }
-      break;
+    case 'spinLand': driveSpin(b, i, tn, rec, kl, stepTo, hopFrom); break;
 
     case 'block':
       if(tn > 90 && tn < 980){                         // обе перчатки к лицу, локти внутрь
@@ -3202,6 +3103,139 @@ function driveActor(i, t, rec){
   if(b.charge === 'cross' && c.id === 'cross' && tn >= 560) applyCharge(b);
 }
 
+/* УДАР С РАЗВОРОТА — два разных удара, как в жизни.
+   В голову — вертушка пяткой: боец поворачивается к сопернику спиной, голова
+   ловит цель через плечо, прямая нога сметает по дуге от зрителя вглубь и
+   проносится СКВОЗЬ точку удара за спину. В корпус — удар пяткой назад:
+   разворот кончается раньше, колено собрано к груди, пятка входит по прямой
+   и отдёргивается.
+   Раньше было одно движение на оба: тело крутилось в сторону, противоположную
+   замаху, нога шла носком вперёд, а после попадания стопа до 400 мс висела у
+   лица соперника (tools/spin.js). Поза решается в осях бойца так, будто
+   разворота нет; угол yaw приходит в ноль ровно к касанию, поэтому contactPass
+   работает как у всех. tn — «джебовые» миллисекунды, попадание на 520. */
+function driveSpin(b, i, tn, rec, kl, stepTo, hopFrom){
+  var f = b.face, n = b.J.neck, hd = kl === 'head', q = contactOf(i, rec), shut = !!(q && q.guard), sweep = hd && !shut, P2 = 6.2832;
+  var hiS = HIP_Y - (hd ? 2.5 : 0), p = targetPoint(i, rec), hp = b.J.hip;
+  /* Опорная — на длину почти прямой ноги: ближе боец на полпути поворачивался
+     вплотную к сопернику и бил согнутой. */
+  var sx = stepTo(function(){
+    var dy = p.y - hiS; if(dy < -14) dy += 4.5;
+    var x = p.x - (Math.sqrt(Math.max(60, LEG_REACH * LEG_REACH * .97 - dy * dy)) + 2.5) * f;
+    return (x - b.base) * f < 0 ? b.base : x; });
+  if(tn < 960) b.dnT = .92;                        // локти держатся внизу весь удар
+  if(tn < 520){
+    b.charge = 'spin'; b.turned = tn < 290 ? 1 : 0;
+    /* Угол тела: спина уже повёрнута, дальше разгон. Плечи из закрутки
+       «от зрителя» переходят в стойку боком, и таз на это время
+       подкручивается вперёд — иначе разворот на полпути замирал бы. */
+    var u = clamp(tn / (hd ? 520 : 425), 0, 1), e = hd ? .12 * u + .88 * Math.pow(u, 3.6) : .3 * u + .7 * u * u * (3 - 2 * u);
+    var Y = SPIN0 + (P2 - SPIN0) * (.64 * e + .36 * sstep(40, hd ? 380 : 330, tn));
+    b.yawSet = f * (Y - P2);
+    /* Взгляд: голова держит цель через плечо, сколько пускает шея (~115° от
+       груди), потом перещёлкивает и находит её раньше тела. Считается от
+       того, куда сейчас смотрит грудь, а не от времени: шея не выворачивается. */
+    var A0 = b.J.sh[0], A1 = b.J.sh[1], Cg = Y + Math.atan2((A0.x - A1.x) * f, A0.z - A1.z);
+    b.yawHS = f * P2 * (sstep(1.40, 4.10, Cg) - 1);
+    b.sideT = sstep(70, 270, tn);
+    b.twist.set(lerp1(-.35, 1.5, sstep(50, 330, tn)), 330, 27);
+    stepAir(b, 0, hopFrom(0, 'f'), sx - 1 * f, (tn - 15) / 190, 3.2, 620, 36);      // опорная ставится до разгона и дальше только крутится
+    b.hx.set(lerp1(b.base + 2 * f, sx, sstep(60, 330, tn)), 200, 24);
+  }
+  if(tn < 80){                                     // толчок с закрутки
+    b.lean.set(.16, 200, 23); b.hy.set(HIP_Y + 5.5, 230, 25);
+    footToXY(b, 1, b.base - 8 * f, FLOOR - 9, 300, 28);
+  } else if(tn < (hd ? 330 : 415)){                // колено к груди, тело собрано — так крутятся быстрее
+    b.lean.set(hd ? -.10 - .30 * sstep(200, 330, tn) : -.12 - .30 * sstep(220, 415, tn), 210, 23);
+    b.head.set(.06, 220, 17); b.hy.set(HIP_Y + 1.5, 240, 25);
+    footToXY(b, 1, hp.x + 9 * f, hp.y + (hd ? 6 : 5), 420, 32);
+  } else if(tn < 520){                             // нога распрямляется
+    b.lean.set(hd ? -.98 : -.74, 250, 23); b.head.set(hd ? .46 : .34, 210, 17); b.hy.set(hiS, 280, 25);
+    if(hd) arcFoot(b, 1, {x:sx + 9 * f, y:hiS + 6}, p, (tn - 330) / 120, 7 * f, 900, 42);
+    else footToXY(b, 1, p.x, p.y, 1150, 44);
+  } else if(tn < (sweep ? 850 : 900)){
+    b.charge = false; b.turned = 0;
+    var g = sstep(sweep ? 560 : shut ? 600 : 640, sweep ? 840 : 880, tn), hy = lerp1(hiS, HIP_Y, g);
+    b.hx.set(lerp1(sx, b.base, g * .7), 190, 24); b.hy.set(hy + 2.5 * g * (1 - g) * 4, 240, 25);
+    b.sideT = 1 - sstep(sweep ? 640 : 700, sweep ? 830 : 880, tn);
+    b.twist.set(1.5 * (1 - g), 260, 25); b.lean.set((hd ? -.98 : -.74) * (1 - g), 210, 23); b.head.set((hd ? .46 : .34) * (1 - g), 200, 18);
+    if(sweep){                                     // пронос: стопа идёт дальше по кругу, за спину, и встаёт
+      var a = 2.95 * sstep(505, 830, tn), hx0 = b.fix0 ? b.fix0.x : p.x, y0 = b.fix0 ? b.fix0.y : p.y;
+      var R = lerp1(Math.abs(hx0 - hp.x), 13, sstep(560, 830, tn));
+      footToXY(b, 1, hp.x + f * R * Math.cos(a), lerp1(y0, FLOOR, sstep(560, 835, tn)), 760, 40);
+      footToZ(b, 1, -R * Math.sin(a) - 2.4 * sstep(700, 830, tn), 760, 40);
+      b.yawSet = f * .40 * sstep(520, 650, tn) * (1 - sstep(690, 960, tn)); b.yawHS = 0;
+    } else {                                       // пятка отдёргивается: колено к груди, потом стопа вниз
+      if(shut && hd){ b.yawSet = -f * .30 * sstep(520, 610, tn) * (1 - sstep(640, 880, tn)); b.yawHS = 0; }
+      if(tn < (shut ? 540 : 585)) footToXY(b, 1, p.x, p.y, 700, 38);
+      else if(tn < (shut ? 640 : 690)) footToXY(b, 1, hp.x + 13 * f, hp.y + 2, 520, 36);
+      else footToXY(b, 1, b.base - 12.5 * f, FLOOR, 330, 30);
+    }
+  } else if(tn < 1090){                            // стоит на обеих; опорная возвращается шагом
+    if(sweep){ b.yawSet = f * .40 * (1 - sstep(690, 960, tn)); b.yawHS = 0; }
+    b.charge = false;
+    stepAir(b, 0, hopFrom(0, 'bf'), b.base + 11 * f, (tn - (sweep ? 850 : 900)) / 150, 2.6, 900, 42);
+  }
+  /* Руки: в развороте прижаты к груди, на выпрямлении задняя уходит
+     противовесом вниз, передняя закрывает подбородок. */
+  if(tn < 300){ handTo(b, 0, n.x + 9 * f, n.y + 6, 270, 27); handTo(b, 1, n.x + 7 * f, n.y + 3, 270, 27); }
+  else if(tn < 700){
+    var o = sstep(300, 470, tn);
+    handTo(b, 0, n.x + (9 - 15 * o) * f, n.y + 6 + 11 * o, 260, 26); handToZ(b, 0, 9, 260, 27);
+    handTo(b, 1, n.x + 9 * f, n.y + 5, 260, 26); handToZ(b, 1, 8, 260, 27);
+  } else { handToZ(b, 0, b.J.arms[0].sh.z, 260, 27); handToZ(b, 1, b.J.arms[1].sh.z, 260, 27); }
+}
+
+/* КРУГОВОЙ УДАР НОГОЙ. Та же стойка боком, что у вертушки, но нога идёт с
+   другой стороны: таз раскрывается, колено выносится вперёд, голень
+   захлёстывает по дуге из глубины к зрителю и проходит через цель.
+   Раньше таз смотрел на соперника, нога толкала прямо, а стопа после удара
+   170–270 мс стояла у его лица. Угол тела считается от того, куда смотрит
+   грудь (Cg), — как в driveSpin, к касанию yaw = 0. */
+function driveRound(b, i, tn, rec, kl, stepTo, hopFrom){
+  var f = b.face, n = b.J.neck, hd = kl === 'head', q = contactOf(i, rec), shut = !!(q && q.guard);
+  var hiS = HIP_Y - (hd ? 1.5 : -.5), p = targetPoint(i, rec), hp = b.J.hip, ln = hd ? -.70 : -.46;
+  var sx = stepTo(function(){
+    var dy = p.y - hiS; if(dy < -14) dy += 4.5;
+    var x = p.x - (Math.sqrt(Math.max(60, LEG_REACH * LEG_REACH * .94 - dy * dy)) + 2) * f;
+    return (x - b.base) * f < 0 ? b.base : x; });
+  if(tn < 990) b.dnT = .92;
+  if(tn < 520){
+    var u = clamp((tn - 130) / 390, 0, 1), r = sstep(110, 330, tn);
+    b.yawSet = f * 2.75 * (r - Math.pow(u, 2.3)); b.yawHS = 0;      // взгляд с соперника не сходит
+    b.sideT = sstep(120, 290, tn);
+    b.twist.set(tn < 110 ? -.42 : lerp1(-.42, 1.5, r), 330, 27);
+    stepAir(b, 0, hopFrom(0, 'f'), sx - .5 * f, (tn - 50) / 180, 3.6, 640, 37);    // опорная ставится до разгона
+    b.hx.set(lerp1(b.base - 3 * f, sx, sstep(110, 350, tn)), 200, 24);
+  }
+  if(tn < 150){                                    // загрузка: плечи назад, вес в опорную
+    b.lean.set(.04, 180, 23); b.hy.set(HIP_Y + 4, 220, 25);
+  } else if(tn < 390){                             // колено выносится вбок и вперёд, голень собрана
+    b.lean.set(-.12 - .26 * sstep(200, 390, tn), 210, 23); b.head.set(.08, 220, 17); b.hy.set(HIP_Y + .5, 240, 25);
+    footToXY(b, 1, hp.x + 9 * f, hp.y + (hd ? 3 : 6), 460, 33);
+  } else if(tn < 520){                             // голень захлёстывает
+    b.lean.set(ln, 260, 23); b.head.set(-ln * .45, 210, 17); b.hy.set(hiS, 280, 25);
+    arcFoot(b, 1, {x:sx + 10 * f, y:hiS + 4}, p, (tn - 390) / 85, 5 * f, 980, 42);
+  } else if(tn < 900){
+    var g = sstep(610, 860, tn), a = (shut ? .10 : .95) * sstep(510, 640, tn) * (1 - sstep(660, 800, tn));
+    var x0 = b.fix0 ? b.fix0.x : p.x, y0 = b.fix0 ? b.fix0.y : p.y, R = lerp1(Math.abs(x0 - hp.x), 13, sstep(575, 690, tn)) - (hd ? 0 : 7.5 * sstep(505, 555, tn));   // корпус складывается навстречу стопе
+    b.yawSet = -f * (shut ? -.22 : .42) * sstep(520, 640, tn) * (1 - sstep(660, 900, tn)); b.yawHS = 0;
+    b.hx.set(lerp1(sx, b.base, g * .7), 190, 24); b.hy.set(lerp1(hiS, HIP_Y, g) + 6 * g * (1 - g), 240, 25);
+    b.sideT = 1 - sstep(680, 860, tn);
+    b.twist.set(1.5 * (1 - g), 260, 25); b.lean.set(ln * (1 - g), 210, 23); b.head.set(-ln * .45 * (1 - g), 200, 18);
+    if(tn < 690){                                  // проходит через цель и складывается в колене
+      footToXY(b, 1, hp.x + f * R * Math.cos(a), lerp1(y0, hp.y + 5, sstep(555, 690, tn)), 760, 40);
+      footToZ(b, 1, R * Math.sin(a), 760, 40);
+    } else { footToXY(b, 1, b.base - 12.5 * f, FLOOR, 330, 30); footToZ(b, 1, -2.4, 260, 28); }
+  } else if(tn < 1090) stepAir(b, 0, hopFrom(0, 'bf'), b.base + 11 * f, (tn - 900) / 150, 2.6, 900, 42);
+  /* Передняя рука у подбородка, задняя уходит вниз за бедро — противовес. */
+  var o = sstep(280, 450, tn) * (1 - sstep(640, 760, tn));
+  if(tn < 760){
+    handTo(b, 0, n.x + (9 - 3 * o) * f, n.y + 1 + 4 * o, 260, 26); handTo(b, 1, n.x + (6 + 1 * o) * f, n.y + 1 + 19 * o, 280, 27);
+    if(tn > 200){ handToZ(b, 0, 9 * o + b.J.arms[0].sh.z * (1 - o), 260, 27); handToZ(b, 1, 7 * o + b.J.arms[1].sh.z * (1 - o), 260, 27); }
+  }
+}
+
 /* Тяжёлый ли это момент: только на них передаём тело физике.
    'down' — добивание, 'stagger' — прошедший полным уроном апперкот/хук/кросс
    или любой удар, после которого здоровья остаётся меньше 20. */
@@ -3222,13 +3256,18 @@ function leadOf(id){ return (id === 'jab' || id === 'hook') ? 0 : 1; }
 /* Объёмная часть попадания: куда проминается тело, как мотает голову и
    сминается перчатка. Рывок — вокруг шеи: боковой хук отворачивает лицо от
    зрителя, кросс и нога с дальней стороны — к нему, апперкот задирает. */
-var HEAD3 = {jab:[2.2, 1.0], cpunch:[2.5, 1.5], hook:[-11, 5], uppercut:[1.5, -2.5], crossLand:[9.5, -4.5], kick:[8, -9], spinLand:[10, -8]};
+var HEAD3 = {jab:[2.2, 1.0], cpunch:[2.5, 1.5], hook:[-11, 5], uppercut:[1.5, -2.5], crossLand:[9.5, -4.5], kick:[8, -9], spinLand:[-13, -8]};
 function hit3(a, d, id, lvl, k, f, hp){
   var q = HEAD3[id], e = .5 + 1.0 * k, C = CONTACT[id], leg = C && C.leg;
   if(!q) return;
   if(lvl === 'head'){ d.hyaw.v += q[0] * e; d.hroll.v += q[1] * e; } else d.hroll.v += 1.6 * e;
   var n = C.n, z = hp.z || 0, r = leg ? 2.2 : 4.6;
   d.hit3 = {t:0, a:Math.min(1.5, .55 + 1.25 * k), x:hp.x - n[0] * f * r, y:FLOOR - hp.y + n[1] * r, z:z - n[2] * r, dx:-n[0] * f, dy:n[1], dz:-n[2]};
+  if(leg){                                         // в перчатки — только качнуло
+    var gq = seq && contactOf(a.i, seq.rec);
+    /* вертушка сметает вглубь, круговой — к зрителю: туда и разворачивает */
+    d.spun = {t:0, a:(id === 'kick' ? -.62 : 1) * (gq && gq.guard ? .20 : lvl === 'head' ? .95 * Math.min(1.15, .35 + .65 * k) : .30)};
+  }
   a.sq3 = {t:0, k:leg ? 1 : leadOf(id), leg:leg, a:Math.min(1.3, .7 + k)};
 }
 
@@ -3518,7 +3557,7 @@ function slaveRag(b){
     placeSeg(r.arms[k][0], A.sh, A.el);    placeSeg(r.arms[k][1], A.el, A.hand);
     placeSeg(r.legs[k][0], L.hip, L.knee); placeSeg(r.legs[k][1], L.knee, L.foot);
   }
-  r.sup[0].pointA.x = b.J.hip.x; r.sup[1].pointA.x = b.J.neck.x;
+  r.sup[0].pointA.x = b.J.hip.x; r.sup[1].pointA.x = b.J.neck.x; r.sup[0].pointA.y = HIP_Y; r.sup[1].pointA.y = HIP_Y - TORSO_H;
   for(k = 0; k < 2; k++){ r.feet[k].pointA.x = J.legs[k].foot.x; r.feet[k].pointA.y = J.legs[k].foot.y; }
   resyncCons(r);
 }
@@ -3534,12 +3573,16 @@ function impulseFor(id, lvl, mode, back){
       : {head:{x:back * 5.5, y:-1.0}, hspin:back * 1.1, torso:{x:back * 4.5, y:-.5}, tspin:back * .60, sup:[.022, .0035], feet:.10};
   if(id === 'spinLand')                            // вертушка: разгон по дуге, сносит с ног
     return lvl === 'body'
-      ? {head:{x:back * 3.0, y:.2}, hspin:-back * .6, torso:{x:back * 6.6, y:1.2}, tspin:-back * .8, sup:[.06, .007], feet:.26}
-      : {head:{x:back * 7.4, y:-1.6}, hspin:back * 1.6, torso:{x:back * 5.2, y:-1.0}, tspin:back * .9, sup:[.024, .0035], feet:.10};
+      ? {head:{x:back * 3.0, y:.2}, hspin:-back * .6, torso:{x:back * 6.6, y:1.2}, tspin:-back * .8, sup:[.06, .007], feet:.26,
+         st:{hip:11, lean:-.78, hold:430, end:1000, sway:.03, drop:6}}         // пятка в корпус: складывается пополам и отъезжает
+      : {head:{x:back * 7.4, y:-1.6}, hspin:back * 1.6, torso:{x:back * 5.2, y:-1.0}, tspin:back * .9, sup:[.024, .0035], feet:.10,
+         st:{hip:10, lean:.46, hold:170, end:900, sway:.11, drop:3.5}};         // вертушка: отшатывается двумя шагами и плывёт
   if(id === 'kick')                                // нога тяжелее руки: сносит целиком, а не крутит голову
     return lvl === 'body'
-      ? {head:{x:back * 2.4, y:.2}, hspin:-back * .5, torso:{x:back * 5.4, y:1.0}, tspin:-back * .6, sup:[.05, .006], feet:.22}
-      : {head:{x:back * 6.2, y:-1.4}, hspin:back * 1.3, torso:{x:back * 4.2, y:-.8}, tspin:back * .7, sup:[.02, .003], feet:.09};
+      ? {head:{x:back * 2.4, y:.2}, hspin:-back * .5, torso:{x:back * 5.4, y:1.0}, tspin:-back * .6, sup:[.05, .006], feet:.22,
+         st:{hip:6, lean:-.52, hold:280, end:800, sway:.02, drop:4}}
+      : {head:{x:back * 6.2, y:-1.4}, hspin:back * 1.3, torso:{x:back * 4.2, y:-.8}, tspin:back * .7, sup:[.02, .003], feet:.09,
+         st:{hip:6, lean:.34, hold:130, end:780, sway:.08, drop:2.5}};
   if(id === 'hook')                                // сбоку: голову больше крутит, чем сносит
     return {head:{x:back * 2.6, y:-.6}, hspin:back * 1.3, torso:{x:back * 2.1, y:0}, tspin:back * .36, sup:[.032, .0042], feet:.14};
   if(id === 'uppercut')                            // снизу вверх: голову подбрасывает и заваливает назад
@@ -3581,6 +3624,7 @@ function ragHit(b, mode, id, lvl, back){
   push(r.torso, im.torso, im.tspin);
   if(im.leg) for(k = 0; k < 2; k++){ push(r.legs[k][0], im.leg, 0); push(r.legs[k][1], im.leg, 0); }
   b.rd = {mode:mode, t:0, phase:'sim', blend:0, still:0};
+  if(im.st && mode !== 'down') b.rd.st = {q:im.st, back:back, hx:r.sup[0].pointA.x, nx:r.sup[1].pointA.x - r.sup[0].pointA.x, fx:[r.feet[0].pointA.x, r.feet[1].pointA.x], k0:im.sup, kf:im.feet};
   return true;
 }
 
@@ -3606,10 +3650,32 @@ function stepPhys(ms){
   for(i = 0; i < 2; i++) updateRd(B[i], ms);
 }
 
+/* Ход оглушения после удара ногой с разворотом (st в impulseFor). Опоры куклы стояли на месте, и
+   пропустивший самый тяжёлый удар в игре выпрямлялся за 180 мс, а потом
+   секунду стоял столбом. Теперь опоры сами отходят: таз сносит, задняя нога
+   ловит его шагом, передняя догоняет, корпус держит наклон и плывёт, потом
+   боец возвращается на место — тоже шагами. */
+function ragStagger(rd, r){
+  var S = rd.st, q = S.q, t = rd.t, bk = S.back, k, E = q.end;
+  var P = sstep(10, 230, t) * (1 - sstep(E - 330, E, t)), L = sstep(0, 80, t) * (1 - sstep(q.hold, E - 120, t));
+  var a = bk * (q.lean * L + q.sway * Math.sin(t / 125) * sstep(150, 320, t) * (1 - sstep(E - 260, E, t)));
+  var hx = S.hx + bk * q.hip * P, hy = HIP_Y + q.drop * L, g = sstep(90, 260, t);
+  r.sup[0].pointA.x = hx; r.sup[0].pointA.y = hy;
+  r.sup[1].pointA.x = hx + S.nx * (1 - L) + Math.sin(a) * TORSO_H; r.sup[1].pointA.y = hy - Math.cos(a) * TORSO_H;
+  r.sup[0].stiffness = lerp1(S.k0[0], .22, g); r.sup[1].stiffness = lerp1(S.k0[1], .055, g);
+  for(k = 0; k < 2; k++){                           // сперва задняя, потом передняя; назад — в том же порядке
+    var o = k ? 0 : 150, u1 = clamp((t - 60 - o) / 170, 0, 1), u2 = clamp((t - (E - 390) - o) / 180, 0, 1);
+    r.feet[k].pointA.x = S.fx[k] + bk * q.hip * (sstep(0, 1, u1) - sstep(0, 1, u2));
+    r.feet[k].pointA.y = FLOOR - 3.2 * (Math.sin(Math.PI * u1) + Math.sin(Math.PI * u2));
+    r.feet[k].stiffness = lerp1(S.kf, .6, sstep(0, 90, t));
+  }
+}
+
 function updateRd(b, ms){
   var rd = b.rd; if(!rd) return;
   var r = b.rag;
   rd.t += ms;
+  if(rd.st && rd.phase === 'sim') ragStagger(rd, r);
   b.hx.x = r.torso.position.x; b.hx.v = 0;         // поза едет за телом, чтобы возврат был без прыжка
   if(ragSpeed(r) < .092) rd.still += ms; else rd.still = 0;
   if(rd.mode === 'down'){
@@ -3631,7 +3697,7 @@ function updateRd(b, ms){
     }
     return;
   }
-  if(rd.phase === 'sim' && rd.t > 620 && (rd.still > 170 || rd.t > 1350)){
+  if(rd.phase === 'sim' && rd.t > (rd.st ? rd.st.q.end : 620) && (rd.st || rd.still > 170 || rd.t > 1350)){
     rd.phase = 'blend'; rd.blend = 0;
     r.sup[0].stiffness = 1; r.sup[0].damping = .08;
     r.sup[1].stiffness = .55; r.sup[1].damping = .08;
@@ -3700,6 +3766,11 @@ function ragJ(b){
     for(k = 0; k < 2; k++){
       var ar = arms[k], pr = PJ.arms[k], w = .72 * Math.min(1, b.rd.t / 90);
       var qx = ar.hand.x - ar.sh.x, qy = ar.hand.y - ar.sh.y, px = pr.hand.x - pr.sh.x, py = pr.hand.y - pr.sh.y;
+      if(b.rd.st && b.rd.st.q.lean < 0){             // по корпусу: перчатки к животу, где бы ни оказался торс
+        var bw = sstep(40, 170, b.rd.t) * (1 - sstep(b.rd.st.q.end - 330, b.rd.st.q.end - 40, b.rd.t));
+        px = lerp1(px, hip.x + (neck.x - hip.x) * (k ? .30 : .44) + fw.x * 6.5 - ar.sh.x, bw); py = lerp1(py, hip.y + (neck.y - hip.y) * (k ? .30 : .44) + fw.y * 6.5 - ar.sh.y, bw);
+      }
+      if(b.rd.st) w = Math.max(w, sstep(40, 230, b.rd.t));      // при неполной доле угол плеча мог пойти кругом через спину
       var aw = b.rd.aw || (b.rd.aw = [0, 0]), qa = Math.atan2(qy, qx);
       aw[k] += wrapA(Math.atan2(py, px) - qa - aw[k]);               // без скачка через развёрнутый угол
       var hl = Math.max(7, lerp1(Math.hypot(qx, qy), Math.hypot(px, py), w)), ha = qa + aw[k] * w;
@@ -3816,6 +3887,8 @@ function cineFrame(){
   for(var i = 0; i < 2; i++){
     var J = B[i].drawJ || B[i].J, q = [J.head, J.neck, J.hip];
     for(var k = 0; k < 3; k++){ lo = Math.min(lo, q[k].x - 12); hi = Math.max(hi, q[k].x + 12); }
+    var S = B[i].rd && B[i].rd.st;                  // отшатнётся — место в кадре готовится заранее: камера за головой не успевала
+    if(S){ var xe = S.hx + S.back * (S.q.hip + 30); lo = Math.min(lo, xe); hi = Math.max(hi, xe); }
   }
   var W = VW / SC, z = Math.min(cineZ, Math.max(1, W / (hi - lo))), h = W / z / 2;
   var x = hi - lo >= 2 * h ? (hi + lo) / 2 : Math.max(hi - h, Math.min(lo + h, camFx));
@@ -4781,16 +4854,20 @@ function g3Bones(J, b){
   for(k = 0; k < 2; k++){
     var A = J.arms[k], L = J.legs[k];
     var sh = v3w(A.sh), el = v3w(A.el), hn = v3w(A.hand), hp = v3w(L.hip), kn = v3w(L.knee), ft = v3w(L.foot);
-    B['armU' + k] = g3Basis(sh, v3sub(el, sh), Z, -ba);
-    B['armL' + k] = g3Basis(el, v3sub(hn, el), Z, -ba);
+    var Za = A.pole ? v3nrm(v3mul(v3crs(v3sub(hn, sh), [A.pole.x, -A.pole.y, A.pole.z]), -ba)) : Z;
+    B['armU' + k] = g3Basis(sh, v3sub(el, sh), Za, -ba);
+    B['armL' + k] = g3Basis(el, v3sub(hn, el), Za, -ba);
     var hb = B['armL' + k]; B['hand' + k] = {o:hn, x:hb.x, y:hb.y, z:hb.z, s:hb.s};
-    B['legU' + k] = g3Basis(hp, v3sub(kn, hp), Z, bl);
-    var sb = B['legL' + k] = g3Basis(kn, v3sub(ft, kn), Z, bl);
+    var sd = b ? b.side : 0, Zl = Z;
+    if(L.pole) Zl = v3nrm(v3mul(v3crs(v3sub(ft, hp), [L.pole.x, -L.pole.y, L.pole.z]), f)); else sd = 0;   // ось колена — поперёк плоскости сгиба
+    B['legU' + k] = g3Basis(hp, v3sub(kn, hp), Zl, bl);
+    var sb = B['legL' + k] = g3Basis(kn, v3sub(ft, kn), Zl, bl);
     /* Стопа на настиле стоит плоско носком к сопернику, задняя развёрнута
        наружу. Оторвалась — носок вытягивается вслед за голенью: удар ногой
        ложится подъёмом, а не подошвой. */
-    var fl = 1 - sstep(1.2, 8, ft[1]), toe = v3nrm([f, 0, k ? -.62 : -.2]), d = sb.y;
-    var ax = v3add(v3mul(sb.x, .72), v3mul(d, .70));
+    var ta = (k ? -.555 : -.197) + sd * (k ? .555 : 2.0);      // опорная пятка доворачивается к сопернику
+    var fl = 1 - sstep(1.2, 8, ft[1]), toe = [f * Math.cos(ta), 0, Math.sin(ta)], d = sb.y;
+    var ax = v3add(v3mul(sb.x, .72 + .26 * sd), v3mul(d, .70 - .62 * sd));   // боком — носок на себя, бьёт пятка
     var fx = v3nrm(v3add(v3mul(toe, fl), v3mul(ax, 1 - fl)));
     var fy = v3add(v3mul([0, 1, 0], fl), v3mul(d, fl - 1));
     fy = v3nrm(v3sub(fy, v3mul(fx, v3dot(fy, fx))));
@@ -4806,7 +4883,7 @@ function g3Bones(J, b){
     var rot = function(v){ return [v[0] * cy + v[2] * sy, v[1], v[2] * cy - v[0] * sy]; };
     G3B.forEach(function(n){ var q = B[n], w = v3sub(q.o, px);
       q.o = v3add(rot(w), px); q.x = rot(q.x); q.y = rot(q.y); q.z = rot(q.z); });
-    if(b.yawH){                                             // голова ловит цель раньше тела
+    if(b.yawH != null){                                     // голова ловит цель раньше тела
       cy = Math.cos(b.yawH - yaw); sy = Math.sin(b.yawH - yaw);
       B.head.x = rot(B.head.x); B.head.y = rot(B.head.y); B.head.z = rot(B.head.z);
     }
@@ -6460,7 +6537,7 @@ function frame(now){
         var sc = seq.rec.choices[sw], so = seq.rec.out[sw];
         if(so.type === 'windup'){ sndCharge(); continue; }
         if(so.type !== 'atk') continue;
-        sndWhoosh(sc.id === 'jab' ? .8 : (sc.id === 'crossLand' ? 1.25 : 1));
+        sndWhoosh(sc.id === 'jab' ? .8 : (sc.id === 'spinLand' ? 1.4 : sc.id === 'crossLand' ? 1.25 : 1));
       }
     }
     if(!seq.hit && seq.t >= seq.imp){
@@ -6578,6 +6655,8 @@ function frame(now){
   for(var i = 0; i < 2; i++){
     var b = B[i], k;
     b.breath += dt * (b.tired ? 3.2 : 1.9);
+    b.side += (b.sideT - b.side) * (1 - Math.exp(-dt * 22)); if(b.sideT === 0 && b.side < .004) b.side = 0;
+    b.dn += (b.dnT - b.dn) * (1 - Math.exp(-dt * 14)); if(b.dnT === 0 && b.dn < .004) b.dn = 0;
     bodyMech(b);
     b.hx.step(dt); b.hy.step(dt); b.lean.step(dt); b.head.step(dt); b.twist.step(dt); b.pelvis.step(dt);
     b.bend.step(dt); b.turn3.step(dt); b.hyaw.step(dt); b.hroll.step(dt);
@@ -6596,8 +6675,14 @@ function frame(now){
     var bb = B[i];
     if(bb.hit3){ bb.hit3.t += ms; if(bb.hit3.t > 600) bb.hit3 = null; }
     if(bb.sq3){ bb.sq3.t += ms; if(bb.sq3.t > 400) bb.sq3 = null; }
-    bb.yaw += (bb.yawT - bb.yaw) * (1 - Math.exp(-dt * 13)); bb.yawH = 0;
-    if(bb.yawSet != null){ bb.yaw = bb.yawSet; bb.yawH = bb.yawHS; }
+    bb.yaw0 += (bb.yawT - bb.yaw0) * (1 - Math.exp(-dt * 13)); bb.yawH = bb.yawT ? 0 : null;     // закручен — взгляд остаётся на цели
+    if(bb.yawSet != null){ bb.yaw0 = bb.yawSet; bb.yawH = bb.yawHS; }
+    bb.yaw = bb.yaw0;
+    if(bb.spun){                                    // удар развернул: быстро туда, медленно обратно
+      bb.spun.t += ms; var sa = bb.face * bb.spun.a * sstep(0, 120, bb.spun.t) * (1 - sstep(320, 1050, bb.spun.t));
+      bb.yaw += sa; if(bb.yawH != null) bb.yawH += sa;
+      if(bb.spun.t > 1050) bb.spun = null;
+    }
     if(!bb.gh) bb.gh = [];
     bb.drawJ = poseOf(bb);
     /* В клинче стоят щека к щеке, а не лоб в лоб: в одной плоскости головы
