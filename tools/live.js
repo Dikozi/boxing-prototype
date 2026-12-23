@@ -18,6 +18,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     const play=(rc)=>new Promise(res=>{ playRound(rc,()=>{});
       const tick=()=>{ if(!seq) return res(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const out={};
+    r3d = false;   // меряются позы, а не отрисовка: без видеокарты объём растягивает кадр и портит замер
     // --- удар ногой в голову: стопа в момент попадания ---
     game='box'; mode='pvp'; newFight(); resetRing(); phase='reveal'; revealDone=false; render(); paintRing();
     { const rc=rec('kick','jab',32,20); const IMP=impactMs(rc);

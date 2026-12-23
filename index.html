@@ -5037,7 +5037,18 @@ function g3Model(mma){
     var az = -15 + 30 * u, t = 1 - Math.pow(Math.abs(u * 2 - 1), 2.2), el = -31 - 1.6 * v;
     return {p:at(az, el, headR(az, el) + .1), a:2, w:v * t, m:M_MOUTH, q:[u * 2 - 1, v]};
   });
-  return {v:new Float32Array(V), i:new Uint16Array(I.concat(I2)), n:I.length, parts:parts_, low:low_.map(function(t){ return [t[0], t[1] + I.length, t[2]]; })};
+  /* Грани разложены по виду материала: у каждого вида свой шейдер, и пиксель
+     считает только его. Вид и кость — у последней вершины грани, как и flat. */
+  var bk = {}, J_ = [], byKind = [[], [], [], []];
+  parts_.forEach(function(t){
+    for(var i = t[1]; i < t[1] + t[2]; i += 3){
+      var o = I[i + 2] * G3S, m = V[o + 10], kd = m === M_SKIN || m === M_LIP ? (V[o + 7] === 2 ? 1 : 0) : m === M_EYE || m === M_MOUTH ? 3 : 2;
+      var kk = kd * 8 + G3GRP[t[0]]; (bk[kk] || (bk[kk] = [kd, t[0], []]))[2].push(I[i], I[i + 1], I[i + 2]);
+    }
+  });
+  Object.keys(bk).forEach(function(kk){ var b = bk[kk]; byKind[b[0]].push([b[1], J_.length, b[2].length]); J_ = J_.concat(b[2]); });
+  I = J_;
+  return {v:new Float32Array(V), i:new Uint16Array(I.concat(I2)), n:I.length, parts:byKind, low:low_.map(function(t){ return [t[0], t[1] + I.length, t[2]]; })};
 }
 
 /* --- шейдеры ------------------------------------------------------------- */
@@ -5069,12 +5080,14 @@ var G3_SH =                                        // общая часть: к�
 'uniform highp sampler2DShadow smap; uniform vec4 LP[3];\n' +
 'float shAt(vec3 P, vec2 o){ vec4 q = vec4(P,1.); vec3 s = vec3(dot(LP[0],q), dot(LP[1],q), dot(LP[2],q))*.5 + .5;\n' +
 '  s.xy += o; if(s.x < .002 || s.y < .002 || s.x > .998 || s.y > .998 || s.z > 1.) return 1.; return texture(smap, s); }\n' +
-'float h1(vec3 p){ p = fract(p*.3183 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }\n' +
-'float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);\n' +
-'  return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x), mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x), f.y),\n' +
-'             mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x), mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x), f.y), f.z); }\n';
+'uniform highp sampler3D nz3; float h1(vec3 p){ p = fract(p*.3183 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }\n' +
+'float n3(vec3 x){ vec3 i = floor(x), f = fract(x); return texture(nz3, (i + f*f*(3. - 2.*f) + .5)/32.).r; }\n';
 
-var G3_FS = '#version 300 es\nprecision highp float; precision highp int;\n' +
+/* Шейдер бойца разрезан по видам: 0 — кожа тела, 1 — кожа головы, 2 — ткань,
+   перчатки, волосы, 3 — глаза и рот. Одним общим шейдером часть устройств
+   считает на каждом пикселе ВСЕ ветки (замер на раннере: 316 мс на кадр
+   против 44 с одним цветом). DMG — следы боя: у целого бойца их нет вовсе. */
+var G3_FS = 'precision highp float; precision highp int;\n' +
 'in float vC; in vec3 vP, vN, vL; in vec2 vQ; flat in int vM; flat in int vA; out vec4 o;\n' +
 'uniform vec3 pal[12]; uniform vec4 dm; uniform vec4 st; uniform vec4 lid; uniform vec4 fl; uniform vec3 eyeC; uniform float useSh;\n' + G3_SH +
 'float seg(vec3 p, vec3 a, vec3 b){ vec3 d = b - a; return length(p - a - d*clamp(dot(p - a, d)/dot(d,d), 0., 1.)); }\n' +
@@ -5083,17 +5096,17 @@ var G3_FS = '#version 300 es\nprecision highp float; precision highp int;\n' +
 '  if(dot(Ns, Nf) < 0.) Ns = -Ns;\n' +
 '  vec3 col = pal[vM]; float ks = .12, gl = 18., wr = .06, sss = 0., flat_ = .38, em = 0.; vec3 V = normalize(vec3(0., .12, 1.));\n' +
 '  float wet = st.x;\n' +
-'  if(vM == 0 || vM == 10){\n' +                                           // ===== кожа
+'#if KIND < 2\n  {\n' +                                                   // ===== кожа
 '    float mo = n3(vL*1.6 + float(vA)*7.); col *= .66*(.88 + .24*mo); sss = 1.; wr = .20;\n' +
 '    ks = .16 + .50*wet; gl = mix(14., 46., wet);\n' +
-'    if(vA == 2){\n' +
+'#if KIND == 1\n    {\n' +
 '      vec3 p = vL; float nz = n3(p*2.1) - .5, nf = n3(p*6.) - .5;\n' +
 '      if(vM == 0){\n' +
 '        col *= mix(vec3(1.), vec3(1.10,.84,.80), smoothstep(2.6,.4,length(p - vec3(5.8,-1.4,0.)))*.55 + smoothstep(2.2,.3,length(p - vec3(3.5,-.9,3.3)))*.35);\n' +
 '        float bd = smoothstep(-1.7,-3.,p.y)*smoothstep(-1.5,1.2,p.x)*st.z; col = mix(col, pal[7]*.9 + col*.25, bd*(.42 + .25*nf));\n' +
 '        if(vQ.x > .5) col *= vec3(1.02,.84,.80);\n' +
 '      }\n' +
-'      float A = dm.x, H = dm.y; if(A > 0. || H > 0.){\n' +                                      // --- следы боя на лице
+'#ifdef DMG\n      float A = dm.x, H = dm.y; {\n' +                                      // --- следы боя на лице
 '      float re = smoothstep(3.5, .7, length((p - vec3(3.5,-1.1,3.1))*vec3(.8,1.,.8)) + nz*1.3)*min(1., H*.42 + A*2.);\n' +
 '      re = max(re, smoothstep(1.7,.3,length(p - vec3(5.9,-1.5,0.)) + nz)*min(1., H*.4 + A*.6));\n' +
 '      re = max(re, smoothstep(2.2,.4,length(p - vec3(4.2,3.3,-1.2)) + nz)*smoothstep(.45,1.,A));\n' +
@@ -5115,19 +5128,18 @@ var G3_FS = '#version 300 es\nprecision highp float; precision highp int;\n' +
 '        if(H >= 2.){ float zn = .42 + .10*sin(p.y*2.7); bl = max(bl, smoothstep(.24,.14,abs(p.z - zn))*step(p.y,-2.0)*step(-2.0 - 2.6*dm.z, p.y)*step(2.,p.x)); }\n' +
 '        if(H >= 3.) bl = max(bl, smoothstep(.55,.62,n3(p*vec3(1.6,1.1,1.6) + 9.))*smoothstep(-1.4,-3.,p.y)*step(1.5,p.x)*.8);\n' +
 '        bl = max(bl, cw); col = mix(col, vec3(.21,.004,.010), bl*.95); ks = mix(ks, .9, bl); gl = mix(gl, 60., bl); sss *= 1. - bl;\n' +
-'      } }\n' +
-'    } else if(vA == 0 || vA == 1 || vA == 3){\n' +                        // --- корпус
-'      vec3 p = vL; float nz = n3(p*1.2) - .5;\n' +
+'      } }\n#endif\n    }\n#else\n    if(vA == 0 || vA == 1 || vA == 3){\n' +                        // --- корпус
+'      vec3 p = vL;\n' +
 '      if(p.x > 0.){ float ni = length(vec2(abs(p.z) - 3.55, p.y - 17.2)); col = mix(col, col*vec3(.60,.42,.40), smoothstep(.85,.62,ni)*.8);\n' +
 '        col *= 1. - .5*smoothstep(.5,.2,length(vec2(p.z, (p.y - 8.6)*.7))); }\n' +
-'      if(dm.w > 0. || dm.y >= 3.){ float r1 = smoothstep(3.6,.8,length(p - vec3(2.6,11.5,5.0)) + nz*2.4), r2 = smoothstep(3.2,.7,length(p - vec3(-2.2,9.,4.8)) + nz*2.2), r3 = smoothstep(3.0,.7,length(p - vec3(4.4,9.5,-.6)) + nz*2.);\n' +
+'#ifdef DMG\n      { float nz = n3(p*1.2) - .5, r1 = smoothstep(3.6,.8,length(p - vec3(2.6,11.5,5.0)) + nz*2.4), r2 = smoothstep(3.2,.7,length(p - vec3(-2.2,9.,4.8)) + nz*2.2), r3 = smoothstep(3.0,.7,length(p - vec3(4.4,9.5,-.6)) + nz*2.);\n' +
 '      float r = max(r1*smoothstep(.05,.45,dm.w), max(r2*smoothstep(.35,.9,dm.w), r3*smoothstep(.2,.7,dm.w)));\n' +
 '      col = mix(col, col*vec3(1.05,.38,.36), r*.8); col = mix(col, vec3(.15,.04,.085), smoothstep(.55,1.,r)*smoothstep(.45,1.,dm.w)*.6);\n' +
-'      if(dm.y >= 3. && p.x > 0.){ float dr = smoothstep(.30,.16,abs(p.z - 1.4 - .25*sin(p.y*1.1)))*step(16., p.y); col = mix(col, vec3(.21,.004,.01), dr*.85); } }\n' +
-'    } else col *= vec3(1.) - vec3(0.,.10,.09)*smoothstep(.0,1.5,1.5 - abs(vQ.y - 415.2)) - vec3(0.,.10,.09)*smoothstep(.0,1.8,1.8 - abs(vQ.y - 218.8));\n' +
-'    if(vM == 10){ ks = .35; gl = 30.; if(vQ.y > .5) col = mix(col, vec3(.25,.012,.02), smoothstep(1.5,2.6,dm.y)*smoothstep(.9,.2,abs(vL.z - .8))); }\n' +
+'      if(dm.y >= 3. && p.x > 0.){ float dr = smoothstep(.30,.16,abs(p.z - 1.4 - .25*sin(p.y*1.1)))*step(16., p.y); col = mix(col, vec3(.21,.004,.01), dr*.85); } }\n#endif\n' +
+'    } else col *= vec3(1.) - vec3(0.,.10,.09)*smoothstep(.0,1.5,1.5 - abs(vQ.y - 415.2)) - vec3(0.,.10,.09)*smoothstep(.0,1.8,1.8 - abs(vQ.y - 218.8));\n#endif\n#if KIND == 1\n' +
+'    if(vM == 10){ ks = .35; gl = 30.; if(vQ.y > .5) col = mix(col, vec3(.25,.012,.02), smoothstep(1.5,2.6,dm.y)*smoothstep(.9,.2,abs(vL.z - .8))); }\n#endif\n' +
 '    if(wet > .35 && vM == 0){ float dr = n3(vP*4.6 + vec3(0.,st.w*.0,0.)); ks += smoothstep(.80,.90,dr)*wet*1.6; }\n' +          // капли пота
-'  } else if(vM == 1){\n' +                                               // ===== перчатка: кожа с блеском, шов
+'  }\n#elif KIND == 2\n  if(vM == 1){\n' +                                               // ===== перчатка: кожа с блеском, шов
 '    ks = .55; gl = 42.; flat_ = .14; wr = .14; col *= .93 + .10*n3(vL*2.5);\n' +
 '    col *= 1. - .45*smoothstep(.16,.05,abs(vQ.y + 1.9)); col *= 1. - .22*smoothstep(.14,.04,abs(abs(vQ.x) - 1.3))*step(-1.9, vQ.y);\n' +
 '  } else if(vM == 2){ ks = .10; flat_ = .2; if(vQ.y < -6.9 || vQ.y > -4.25) col = pal[1]; col *= 1. - .25*smoothstep(.12,.03,abs(fract(vQ.y*1.05) - .5)); }\n' +
@@ -5142,7 +5154,7 @@ var G3_FS = '#version 300 es\nprecision highp float; precision highp int;\n' +
 '    if(sh && vQ.y < 1.0) col = pal[4]; if(!sh && vQ.y < 18.35) col = vec3(.78,.79,.82);\n' +
 '  } else if(vM == 7){ float s = n3(vec3(vQ.x*.55, vQ.y*.10, 2.)); col *= .62 + .75*s; ks = .20; gl = 16.; flat_ = .12; }\n' +
 '  else if(vM == 9){ col *= .7 + .5*n3(vL*vec3(2.,2.,9.)); ks = .05; }\n' +
-'  else if(vM == 8){\n' +                                                 // ===== глаз: веки, белок, радужка, блик
+'#else\n  if(vM == 8){\n' +                                                 // ===== глаз: веки, белок, радужка, блик
 '    bool nr = vQ.y < 5.; vec2 q = vec2(vQ.x, nr ? vQ.y : vQ.y - 10.); float op = nr ? lid.x : lid.y;\n' +
 '    float x = q.x*1.06, ar = max(0., 1. - x*x), up = .62*op*pow(ar,.55) - .10*x, lo = -(.34*min(1., op*1.4))*pow(ar,.7) - .10*x;\n' +
 '    float in_ = smoothstep(-.03,.05, min(up - q.y, q.y - lo))*step(x*x, 1.);\n' +
@@ -5155,7 +5167,7 @@ var G3_FS = '#version 300 es\nprecision highp float; precision highp int;\n' +
 '    ey *= 1. - .55*smoothstep(.30,.0, up - q.y);\n' +
 '    col = mix(sk, ey, in_); col = mix(col, vec3(.012), smoothstep(.09,.03,abs(q.y - up))*step(x*x,.97)*.9);\n' +
 '    if(in_ > .5){ em = smoothstep(.13,.07,length(g - vec2(-.13,.17)))*.9; ks = .5; gl = 80.; } flat_ = 0.;\n' +
-'  } else if(vM == 11){ col = mix(vec3(.045,.004,.006), vec3(.62,.64,.68), smoothstep(.62,.50,vQ.y)*step(abs(vQ.x),.86)*step(.06, lid.w)); ks = .3; gl = 40.; }\n' +
+'  } else if(vM == 11){ col = mix(vec3(.045,.004,.006), vec3(.62,.64,.68), smoothstep(.62,.50,vQ.y)*step(abs(vQ.x),.86)*step(.06, lid.w)); ks = .3; gl = 40.; }\n#endif\n' +
 '  col *= vM == 0 ? (vA == 2 ? mix(1., vC, .45) : vC) : vM == 3 || vM == 1 ? mix(1., vC, .5) : 1.;\n' +
 '  if(vM == 0) flat_ *= vA == 2 ? .35 : vA < 2 || vA == 3 ? 1. - .95*smoothstep(21., 25., vL.y) : 1.;\n' +      // шея скручивается, лицо крупно — без граней
 '  vec3 N = normalize(mix(Ns, Nf, flat_));\n' +
@@ -5184,19 +5196,26 @@ var G3_FLF = '#version 300 es\nprecision highp float; in vec3 vP; out vec4 o; un
 '  for(int i = 0; i < 4; i++){ vec2 d = (vP.xz - ft[i].xy)*vec2(.27,.30); a = max(a, a*.55 + .52*ft[i].z*exp(-dot(d,d))); }\n' +
 '  o = vec4(0., 0., 0., min(a, .78)); }';
 
+/* Сборка в два шага: сперва все шейдеры отдаются драйверу, итог спрашивается
+   потом — так он собирает их параллельно, и старт боя не ждёт очереди. */
 function g3Prog(gl, vs, fs, names){
-  var p = gl.createProgram(), bad = false;
-  [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function(q){
-    var s = gl.createShader(q[0]); gl.shaderSource(s, q[1]); gl.compileShader(s);
-    if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)){ bad = true; if(window.console) console.warn('g3:', gl.getShaderInfoLog(s)); }
-    gl.attachShader(p, s);
+  var p = gl.createProgram();
+  var S = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(function(q){
+    var s = gl.createShader(q[0]); gl.shaderSource(s, q[1]); gl.compileShader(s); gl.attachShader(p, s); return s;
   });
   ['aP', 'aN', 'aB', 'aQ'].forEach(function(n, i){ gl.bindAttribLocation(p, i, n); });
   if(vs.indexOf('in vec2 q;') >= 0) gl.bindAttribLocation(p, 0, 'q');
   gl.linkProgram(p);
-  if(bad || !gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
-  var U = {}; names.forEach(function(n){ U[n] = gl.getUniformLocation(p, n); });
-  return {p:p, U:U};
+  return {p:p, S:S, names:names, U:{}};
+}
+function g3Ready(gl, P){
+  if(!gl.getProgramParameter(P.p, gl.LINK_STATUS)){
+    if(window.console) P.S.forEach(function(s){ var t = gl.getShaderInfoLog(s); if(t) console.warn('g3:', t); });
+    return false;
+  }
+  P.names.forEach(function(n){ P.U[n] = gl.getUniformLocation(P.p, n); });
+  gl.useProgram(P.p); gl.uniform1i(P.U.smap, 0); gl.uniform1i(P.U.nz3, 1);
+  return true;
 }
 function g3Mesh(gl, m){
   var va = gl.createVertexArray(); gl.bindVertexArray(va);
@@ -5214,10 +5233,20 @@ function g3Init(){
   try { gl = c.getContext('webgl2', {alpha:true, antialias:true, premultipliedAlpha:true}); } catch(e){ gl = null; }
   if(!gl){ g3fail = true; return false; }
   var VN = ['B', 'pr', 'el', 'mode', 'LP', 'dent', 'dentV', 'mim', 'sw'];
-  var main = g3Prog(gl, G3_VS, G3_FS, VN.concat(['pal', 'dm', 'st', 'lid', 'fl', 'eyeC', 'useSh', 'smap']));
+  var main = [0, 1, 2, 3].map(function(k){ return [0, 1].map(function(d){              // [вид][есть ли следы боя]
+    return d && k > 1 ? null : g3Prog(gl, G3_VS, '#version 300 es\n#define KIND ' + k + (d ? '\n#define DMG' : '') + '\n' + G3_FS,
+                                      VN.concat(['pal', 'dm', 'st', 'lid', 'fl', 'eyeC', 'useSh', 'smap', 'nz3'])); }); });
   var dep = g3Prog(gl, G3_VS, '#version 300 es\nprecision mediump float; void main(){}', VN);
   var flo = g3Prog(gl, G3_FLV, G3_FLF, ['pr', 'el', 'mx', 'LP', 'ft', 'useSh', 'smap']);
-  if(!main || !dep || !flo){ g3fail = true; return false; }
+  var all = [dep, flo]; main.forEach(function(q){ if(!q[1]) q[1] = q[0]; else all.push(q[1]); all.push(q[0]); });
+  if(!all.every(function(P){ return g3Ready(gl, P); })){ g3fail = true; return false; }
+  /* Шум — кубик 32³ случайных чисел: одна выборка вместо восьми хешей. Свой
+     счётчик, а не rng(): правила боя не должны знать о картинке. */
+  var nz = new Uint8Array(32768), sd = 7; for(var ni = 0; ni < 32768; ni++){ sd = (sd * 1103515245 + 12345) & 0x7fffffff; nz[ni] = sd >> 16 & 255; }
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, 32, 32, 32, 0, gl.RED, gl.UNSIGNED_BYTE, nz);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0);
   var tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, G3_MAP, G3_MAP, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
   [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
@@ -5297,7 +5326,10 @@ function g3Draw(){
   var LP = new Float32Array([R[0] / S, R[1] / S, R[2] / S, -v3dot(R, C) / S, Up[0] / S, Up[1] / S, Up[2] / S, -v3dot(Up, C) / S,
                              -L[0] / 110, -L[1] / 110, -L[2] / 110, v3dot(L, C) / 110]);
   var sh = G3_SHADOW && G3.mapOk && !g3Lite;
-  function fighter(P, i, mode){
+  function dirty(b){ var mk = b.marks; return mk && (mk.head > 0 || mk.heavy > 0 || mk.cut || mk.body > 0) ? 1 : 0; }
+  function fighter(P, i, mode, list){
+    if(!list.length) return;
+    gl.useProgram(P.p);
     var b = B[i], U = P.U, q = bn[i], m = G3.bm, j, W = q.W, h3 = b.hit3, sq = b.sq3;
     for(j = 0; j < 16; j++){
       var c = q[G3B[j]], sx = 1, sy = 1, sz = j === 1 ? W : 1;
@@ -5325,20 +5357,20 @@ function g3Draw(){
       gl.uniform3fv(U.eyeC, g3Lin(s.eye || '#3b2a1c', 1.3));
       var fh = B[0].hit3 && (!B[1].hit3 || B[0].hit3.t < B[1].hit3.t) ? B[0].hit3 : B[1].hit3, fw = fh && !RM ? fh.a * 1.3 * Math.exp(-fh.t / 42) : 0;
       gl.uniform4f(U.fl, fh ? fh.x - fh.dx * 3 : 0, fh ? fh.y + 2 : 0, fh ? fh.z + 7 : 0, fw > .02 ? fw : 0);
-      gl.uniform1f(U.useSh, sh ? 1 : 0); gl.uniform1i(U.smap, 0);
+      gl.uniform1f(U.useSh, sh ? 1 : 0); 
     }
     /* Левый боец — зеркало правого, а оси рук и ног отражаются ещё и по
        сгибу сустава: обход граней у каждой части свой. В карту теней пишутся
        ДАЛЬНИЕ грани — так на освещённой стороне нет полос самозатенения. */
     gl.bindVertexArray(mesh.va);
-    (mode ? mesh.low : mesh.parts).forEach(function(t){ var s_ = q[G3B[t[0]]].s; gl.frontFace((s_ == null ? b.face : s_) > 0 === !mode ? gl.CCW : gl.CW); gl.drawElements(gl.TRIANGLES, t[2], gl.UNSIGNED_SHORT, t[1] * 2); });
+    list.forEach(function(t){ var s_ = q[G3B[t[0]]].s; gl.frontFace((s_ == null ? b.face : s_) > 0 === !mode ? gl.CCW : gl.CW); gl.drawElements(gl.TRIANGLES, t[2], gl.UNSIGNED_SHORT, t[1] * 2); });
   }
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.CULL_FACE);
   gl.bindTexture(gl.TEXTURE_2D, null);
   if(sh){
     gl.bindFramebuffer(gl.FRAMEBUFFER, G3.fb); gl.viewport(0, 0, G3_MAP, G3_MAP); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
-    gl.useProgram(G3.dep.p); fighter(G3.dep, 0, 1); fighter(G3.dep, 1, 1);
+    fighter(G3.dep, 0, 1, mesh.low); fighter(G3.dep, 1, 1, mesh.low);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   gl.bindTexture(gl.TEXTURE_2D, G3.tx);
@@ -5348,10 +5380,10 @@ function g3Draw(){
     gl.useProgram(G3.flo.p); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     ft.forEach(function(q){ fa.push(q[0], q[2], 1 - sstep(0, 7, q[1]), 0); });
     gl.uniform4fv(fu.pr, pr); gl.uniform1f(fu.el, EL); gl.uniform1f(fu.mx, mx); gl.uniform4fv(fu.LP, LP); gl.uniform4fv(fu.ft, fa);
-    gl.uniform1f(fu.useSh, sh ? 1 : 0); gl.uniform1i(fu.smap, 0);
+    gl.uniform1f(fu.useSh, sh ? 1 : 0);
     gl.bindVertexArray(G3.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
   }
-  gl.useProgram(G3.main.p); fighter(G3.main, 0, 0); fighter(G3.main, 1, 0);
+  mesh.parts.forEach(function(list, kd){ for(i = 0; i < 2; i++) fighter(G3.main[kd][dirty(B[i])], i, 0, list); });
   gl.bindVertexArray(null);
   return true;
 }
