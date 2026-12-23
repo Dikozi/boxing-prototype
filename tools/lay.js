@@ -57,6 +57,26 @@ const FILE = 'file://' + require('path').resolve(__dirname, '..', 'index.html');
                 (errs.length?'  ОШИБКИ '+errs.join('|'):''));
     await p.close();
   }
+  /* Смена размера сцены (прячется адресная строка) не даёт чёрного кадра.
+     Свой наблюдатель зарегистрирован позже игрового, поэтому видит холст
+     ровно таким, каким его покажут: после отрисовки и после подгонки. */
+  {
+    const p = await (await b.newContext({viewport:{width:390,height:844}})).newPage();
+    await p.goto(FILE); await p.waitForTimeout(300);
+    const r = await p.evaluate(async ()=>{
+      game='box'; mode='pvp'; newFight(); resetRing(); phase='reveal'; render(); paintRing();
+      await new Promise(q=>setTimeout(q,400));
+      const c=document.createElement('canvas'); c.width=c.height=8; const g=c.getContext('2d',{willReadFrequently:true});
+      const lum=()=>{ g.clearRect(0,0,8,8); g.drawImage(cv,0,0,8,8); return g.getImageData(0,0,8,8).data.reduce((a,v)=>a+v,0); };
+      const seen=[]; let on=false; new ResizeObserver(()=>{ if(on) seen.push(lum()); }).observe(ring);
+      await new Promise(q=>setTimeout(q,60)); on=true;
+      for(let i=1;i<=6;i++){ ring.style.flex='none'; ring.style.height=(300+i*17)+'px'; await new Promise(q=>setTimeout(q,120)); }
+      return {раз:seen.length, пустых:seen.filter(v=>v===0).length};
+    });
+    const ok = r.раз>=5 && r.пустых===0; if(!ok) bad++;
+    console.log((ok?'✔':'✖')+' смена размера сцены: пустых кадров '+r.пустых+' из '+r.раз);
+    await p.close();
+  }
   console.log(bad? '=== ПРОБЛЕМ: '+bad : '=== ВЁРСТКА ЧИСТА НА ВСЕХ ЭКРАНАХ');
   await b.close();
 })();

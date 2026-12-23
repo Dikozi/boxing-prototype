@@ -9,9 +9,9 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   const r=await p.evaluate(async ()=>{
     const out=[];
     for(const id of ['jab','uppercut','crossLand','kick','spinLand']){
-      game='box'; mode='pvp'; newFight(); resetRing();
+      r3d=false; game='box'; mode='pvp'; newFight(); resetRing();
       phase='reveal'; revealDone=false; render(); paintRing();
-      const rc={round:1,choices:[{id:id,lvl:'head'},{id:'block'}],
+      const rc={round:1,choices:[{id:id,lvl:'head'},{id:'bblock'}],
         out:[{type:'atk',dmg:ACT[id].dmg,mult:1,why:'',ok:true},{type:'def',dmg:0}],
         hp:[100,60],st:[70,80],ko:[false,false],
         before:{hp:[100,100],st:[100,100],pending:[null,null]}};

@@ -7,6 +7,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   const errs=[]; p.on('pageerror',e=>errs.push(''+e));
   await p.goto(FILE);
   const r=await p.evaluate(async ()=>{
+    r3d = false;   // меряются позы, а не отрисовка: без видеокарты объём растягивает кадр и портит замер
     game='box'; mode='pvp'; newFight(); resetRing();
     phase='reveal'; revealDone=false; render(); paintRing();
     const tr=[]; const t0=performance.now();

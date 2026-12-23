@@ -11,9 +11,9 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     const d3=(a,c)=>Math.hypot(a.x-c.x, a.y-c.y, (a.z||0)-(c.z||0));
     const out={};
     for(const id of ['jab','hook','crossLand','kick','spinLand']){
-      game='box'; mode='pvp'; newFight(); resetRing();
+      r3d=false; game='box'; mode='pvp'; newFight(); resetRing();
       phase='reveal'; revealDone=false; render(); paintRing();
-      const rc={round:1,choices:[{id:id,lvl:'head'},{id:'block'}],
+      const rc={round:1,choices:[{id:id,lvl:'head'},{id:'bblock'}],
         out:[{type:'atk',dmg:ACT[id].dmg,mult:1,why:'',ok:true},{type:'def',dmg:0}],
         hp:[100,60],st:[70,80],ko:[false,false],before:{hp:[100,100],st:[100,100],pending:[null,null]}};
       const A=B[0]; let boneErr=0, handZAtHit=null, layerOk=null, footZmin=99, footZmax=-99, shDy=null, handZmax=-99, hookLayer=null, shZhit=null;

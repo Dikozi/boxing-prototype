@@ -12,6 +12,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     const CASES=[['stand',-1,'clinchIn','clinch',0,0,'перед'],['clinch',0,'breakout','stand',-1,1,'зад']];
     const out=[];
     for(const [pos,top,id,pos2,top2,lead,name] of CASES){
+      r3d = false;   // меряются позы, а не отрисовка: без видеокарты объём растягивает кадр и портит замер
       game='mma'; mode='pvp'; pick=['wrestler','striker']; newFight(); resetRing();
       GR.pos=pos; GR.top=top; setRP(pos,top);
       phase='reveal'; revealDone=false; render(); paintRing();
