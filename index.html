@@ -5187,9 +5187,10 @@ var G3_FS = 'precision highp float; precision highp int;\n' +
 '  c = c*(2.51*c + .03)/(c*(2.43*c + .59) + .14); o = vec4(pow(clamp(c, 0., 1.), vec3(1./2.2)), 1.); }';
 
 /* Настил ловит тень той же картой: силуэт настоящий, а край размывается с
-   удалением от ног. Под стопами — контактное пятно, без него боец «парит». */
+   удалением от ног. Плоскость не больше самой тени: за её краем каждый
+   пиксель всё равно брал шесть выборок. Под стопами — контактное пятно, без него боец «парит». */
 var G3_FLV = '#version 300 es\nin vec2 q; uniform vec4 pr; uniform float el, mx; out vec3 vP;\n' +
-'void main(){ vP = vec3(mx + q.x*105., 0., q.y*62. - 18.); gl_Position = vec4(pr.x*vP.x + pr.y, pr.z*(vP.y - vP.z*el) + pr.w, .97, 1.); }';
+'void main(){ vP = vec3(mx - 6. + q.x*76., 0., q.y*43. - 27.); gl_Position = vec4(pr.x*vP.x + pr.y, pr.z*(vP.y - vP.z*el) + pr.w, .97, 1.); }';
 var G3_FLF = '#version 300 es\nprecision highp float; in vec3 vP; out vec4 o; uniform vec4 ft[4]; uniform float useSh;\n' + G3_SH +
 'void main(){ float a = 0.;\n' +
 '  if(useSh > .5){ float R = .0016 + .00016*max(0., -vP.z), an = h1(vP*31.)*6.28; for(int i = 0; i < 6; i++){ float f = float(i); float t = an + f*2.4; a += 1. - shAt(vP, vec2(cos(t),sin(t))*R*sqrt(f + .5)); } a *= .102; }\n' +

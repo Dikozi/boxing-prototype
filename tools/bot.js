@@ -9,8 +9,13 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   const p=await (await b.newContext()).newPage();
   const errs=[]; p.on('pageerror',e=>errs.push(''+e));
   await p.goto(FILE);
+  const N=2000;
   const r=await p.evaluate((N)=>{
     let seed=12345; const lcg=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
+    /* Зерно закреплено: на 600 случайных боях разброс доли был ±2 пункта, разности
+       ±2.8 при пороге 5 — проверка падала на неизменных правилах (36.8 против 33.3).
+       Теперь одни и те же правила дают одно и то же число. */
+    let ms=20241; Math.random=()=>{ ms=(ms+0x6D2B79F5)|0; let q=Math.imul(ms^(ms>>>15),1|ms); q=(q+Math.imul(q^(q>>>7),61|q))^q; return ((q^(q>>>14))>>>0)/4294967296; };
     const playerPick=()=>{ const L=legal(0); const id=L[Math.floor(lcg()*L.length)]; return ACT[id].level ? {id, lvl: lcg()<.5?'head':'body'} : {id}; };
     const out={}, mix={};
     let доступно=0;
@@ -43,9 +48,9 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
                 доли: top.slice(0,6).map(k=>k+' '+(100*m[k]/tot).toFixed(0)+'%').join(', ')};
     }
     return {out, rep};
-  }, 600);
+  }, N);
   const r0 = r.out, rep = r.rep;
-  console.log('случайный игрок против бота, 600 боёв на уровень');
+  console.log('случайный игрок против бота, '+N+' боёв на уровень');
   for(const k in r0) console.log('  '+k.padEnd(5), JSON.stringify(r0[k]));
   console.log('репертуар — сколько из ' + rep.hard.доступно + ' действий стойки бот вообще трогает:');
   for(const k in rep) console.log('  '+k.padEnd(5)+' '+String(rep[k].разных).padStart(2)+'/'+rep[k].доступно+

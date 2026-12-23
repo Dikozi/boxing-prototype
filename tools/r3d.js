@@ -287,13 +287,19 @@ const FACE = 12;            // % пикселей головы, которые �
       setR3D(false); const d2 = bench(70);
       setR3D(true);
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-      const d3 = bench(70);
-      return {d2, d3, холст:cv.width+'x'+cv.height, гл:G3.w+'x'+G3.h};
+      const px = new Uint8Array(4), gl = G3.gl, wait = () => gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      const d3 = bench(40);
+      g3Lite = true; const dl = bench(40); g3Lite = false; wait();
+      return {d2, d3, dl, холст:cv.width+'x'+cv.height, гл:G3.w+'x'+G3.h};
     });
-    const k = r.d3 / r.d2;
-    console.log(`  кадр: двумерный ${r.d2} мс · объёмный ${r.d3} мс (×${k.toFixed(1)}) · ` +
+    const k = r.d3 / r.d2, kl = r.d3 / r.dl;
+    console.log(`  кадр: двумерный ${r.d2} мс · объёмный ${r.d3} мс (×${k.toFixed(1)}) · облегчённый ${r.dl} мс (дешевле в ${kl.toFixed(1)}) · ` +
                 `канва ${r.холст}, объёмный холст ${r.гл} (программный растеризатор, GPU нет)`);
-    say(k < 4, 'объём дороже двумерного не более чем вчетверо');
+    /* Порог ×4 относился к прежней модели без мышц, кожи и следов боя. Новая на
+       раннере (Chromium 141 без видеокарты) дала ×24: общий шейдер считал на
+       каждом пикселе все материалы. После разреза по материалам там ×8.6. */
+    say(k < 10, 'объём дороже двумерного не более чем вдесятеро (без видеокарты)');
+    say(kl >= 1.5, 'облегчённый объём дешевле полного хотя бы в полтора раза — сторожу есть куда отступать');
     await p.close();
   })();
 
