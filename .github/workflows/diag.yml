@@ -1,0 +1,24 @@
+# ВРЕМЕННЫЙ: замер цены объёмного кадра на раннере, удаляется после разбора.
+name: Замер кадра
+on:
+  push:
+    branches: [claude/boxing-game-prototype-6gs9m8]
+    paths: ['.github/diag/**', '.github/workflows/diag.yml']
+permissions:
+  contents: read
+jobs:
+  cost:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - working-directory: tools
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - run: |
+          git show a422fa9:index.html > /tmp/old.html
+          node .github/diag/cost.js /tmp/old.html
