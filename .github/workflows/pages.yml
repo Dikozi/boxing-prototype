@@ -24,7 +24,10 @@ jobs:
   # красный файл на сайт не попадает.
   check:
     name: Пробники
-    runs-on: ubuntu-latest
+    # Закреплено: ubuntu-latest уехал на 26.04, а Playwright 1.56.1 её не
+    # поддерживает — браузер не ставится и пробники не запускаются вовсе.
+    # Поднимать Playwright не стали: сменился бы браузер и поехали бы пороги.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
