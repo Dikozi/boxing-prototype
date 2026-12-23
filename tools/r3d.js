@@ -1,7 +1,8 @@
 // Объёмные бойцы: кости обязаны сидеть на суставах игры, оси — оставаться
 // ортонормированными весь раунд, а отсутствие WebGL2 не должно ломать игру.
-// Порог до правки: по умолчанию 3D выключено и картинка НЕ меняется;
-// включённое 3D меняет кадр заметно (>5% пикселей) и доигрывает бой до финала.
+// Порог: 3D включено по умолчанию, а сторож кадра обязан уметь его снять —
+// иначе на слабом телефоне объём остаётся без защиты. Включённое 3D меняет
+// кадр заметно (>5% пикселей) и доигрывает бой до финала.
 const { chromium } = require('./pw');
 const FILE = 'file://' + require('path').resolve(__dirname, '..', 'index.html');
 const MAXERR = 0.01;        // сустав и начало кости — одна точка, с точностью счёта
@@ -17,8 +18,10 @@ const ORTHO = 0.001;        // оси кости: единичные и взаи
     const p = await (await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2})).newPage();
     const errs = []; p.on('pageerror', e => errs.push('' + e));
     await p.goto(FILE); await p.waitForTimeout(900);
-    const r = await p.evaluate(() => ({r3d:r3d, кнопка:!!document.getElementById('d3'), меш:!!MESH3D}));
-    say(r.r3d === false, 'по умолчанию объёмный режим выключен');
+    const r = await p.evaluate(() => ({r3d:r3d, кнопка:!!document.getElementById('d3'), меш:!!MESH3D,
+                                       сторож: typeof filmWatch === 'function'}));
+    say(r.r3d === true, 'по умолчанию объёмный режим ВКЛЮЧЁН');
+    say(r.сторож, 'сторож кадра на месте');
     say(r.кнопка, 'кнопка переключения на месте');
     say(r.меш, 'геометрия приехала из хвоста файла');
     say(errs.length === 0, 'ошибок страницы нет' + (errs.length ? ': ' + errs[0] : ''));
@@ -190,6 +193,66 @@ const ORTHO = 0.001;        // оси кости: единичные и взаи
     await p.close();
   }
 
-  console.log(bad ? `✖ объём: провалов ${bad}` : '✔ объём: кости на суставах, отход без WebGL2 держит, бой доигран');
+  // ---- 5б) сторож снимает объём, когда ступени плёнки кончились ----
+  {
+    const p = await (await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2})).newPage();
+    const errs = []; p.on('pageerror', e => errs.push('' + e));
+    await p.goto(FILE); await p.waitForTimeout(900);
+    const r = await p.evaluate(async () => {
+      game='box'; mode='pvp'; newFight(); resetRing();
+      phase='reveal'; revealDone=false; render(); paintRing();
+      await new Promise(r=>setTimeout(r,200));
+      setR3D(true);
+      const шаги = [];
+      // плёнка ещё есть: сторож обязан снимать ЕЁ, а не объём
+      film = true; filmTier = 2;
+      for(let i=0;i<FW_N;i++) filmWatch(FW_MS + 8);
+      шаги.push({плёнка:filmTier, объём:r3d});
+      for(let i=0;i<FW_N;i++) filmWatch(FW_MS + 8);
+      шаги.push({плёнка:filmTier, объём:r3d});
+      // ступени кончились — теперь очередь объёма
+      for(let i=0;i<FW_N;i++) filmWatch(FW_MS + 8);
+      шаги.push({плёнка:filmTier, объём:r3d});
+      return шаги;
+    });
+    console.log('  сторож по шагам: ' + r.map(x=>'плёнка '+x.плёнка+'/объём '+(x.объём?'вкл':'выкл')).join(' → '));
+    say(r[0].объём === true && r[0].плёнка === 1, 'сперва снимается ступень плёнки, объём цел');
+    say(r[2].объём === false, 'когда плёнки не осталось, сторож снимает объём');
+    say(errs.length === 0, 'ошибок у сторожа нет' + (errs.length ? ': ' + errs[0] : ''));
+    await p.close();
+  }
+
+  // ---- 6) тень: та же геометрия, уложенная на пол ----
+  {
+    const p = await (await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2})).newPage();
+    const errs = []; p.on('pageerror', e => errs.push('' + e));
+    await p.goto(FILE); await p.waitForTimeout(900);
+    const r = await p.evaluate(async () => {
+      game='box'; mode='pvp'; newFight(); resetRing();
+      phase='reveal'; revealDone=false; render(); paintRing();
+      ring.classList.add('full'); fitCanvas();
+      await new Promise(r=>setTimeout(r,250));
+      setR3D(true);
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const grab=()=>cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
+      G3_SHADOW = false; drawStage(); const off = Uint8ClampedArray.from(grab());
+      G3_SHADOW = true;  drawStage(); const on  = grab();
+      let diff=0, tot=0, низ=0;
+      const полоса = Math.floor(cv.height*0.55);           // пол — нижняя часть кадра
+      for(let y=0;y<cv.height;y++) for(let x=0;x<cv.width;x++){
+        const i=(y*cv.width+x)*4; tot++;
+        const d=Math.abs(off[i]-on[i])+Math.abs(off[i+1]-on[i+1])+Math.abs(off[i+2]-on[i+2]);
+        if(d>12){ diff++; if(y>полоса) низ++; }
+      }
+      return {доля:+(100*diff/tot).toFixed(2), на_полу:+(100*низ/Math.max(1,diff)).toFixed(0)};
+    });
+    console.log(`  тень меняет ${r.доля}% кадра, из них ${r.на_полу}% приходится на пол`);
+    say(r.доля > 0.3, 'тень видна на кадре (>0.3%)');
+    say(r.на_полу >= 50, 'тень лежит на полу, а не висит в воздухе (≥50% её пикселей ниже середины)');
+    say(errs.length === 0, 'ошибок с тенью нет' + (errs.length ? ': ' + errs[0] : ''));
+    await p.close();
+  }
+
+  console.log(bad ? `✖ объём: провалов ${bad}` : '✔ объём: кости на суставах, тень на полу, отход без WebGL2 держит, бой доигран');
   await b.close();
 })();

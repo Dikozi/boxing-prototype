@@ -4444,10 +4444,11 @@ function shadeHex(h, m){
    Выключено по умолчанию: без WebGL2 (или при потере контекста) игра обязана
    работать по-старому, а не показывать пустой ринг.
    ========================================================================= */
-var r3d = false;                 // выбор игрока
+var r3d = true;                  // выбор игрока; по умолчанию ВКЛ — сторож кадра снимет сам, если не потянет
 var MESH3D = null;               // геометрия из хвоста файла
 var G3 = null;                   // канвас, контекст, программа, буферы
 var g3fail = false;              // один раз не поднялось — больше не дёргаем
+var G3_SHADOW = true;            // силуэт на полу вместо двумерного пятна
 
 function tailMesh(m){ MESH3D = m; }
 
@@ -4504,17 +4505,29 @@ function g3Bones(J){
 
 var G3_VS =
 '#version 300 es\n' +
-'in vec3 q; uniform vec3 mn,sc,bo,bx,by,bz; uniform vec4 pr; uniform float el;\n' +
+'in vec3 q; uniform vec3 mn,sc,bo,bx,by,bz; uniform vec4 pr; uniform float el,shad;\n' +
 'out vec3 wp;\n' +
 'void main(){ vec3 L = mn + q*sc;\n' +
 '  vec3 P = bo + bx*L.x + by*L.y + bz*L.z;\n' +
 '  wp = P;\n' +
-'  gl_Position = vec4(pr.x*P.x + pr.y, pr.z*(P.y - P.z*el) + pr.w, -P.z*0.012, 1.0); }';
+/* Тень — ТА ЖЕ геометрия, уложенная на пол вдоль ключевого света. Карта
+   глубины с отдельным проходом и буфером здесь не нужна: пол плоский и
+   единственный, а силуэт из тех же граней держит позу точнее мягкого пятна.
+   Высота зажата снизу: в нокдауне части уходят под пол, и без зажима тень
+   уехала бы вверх. */
+'  if(shad > .5){\n' +
+'    vec3 Ld = normalize(vec3(.34, 1.25, .40));\n' +
+'    P -= Ld * (max(P.y, 0.0) / Ld.y);\n' +
+'    P.y = 0.0;\n' +
+'  }\n' +
+'  float dz = shad > .5 ? 0.95 : -P.z*0.012;\n' +
+'  gl_Position = vec4(pr.x*P.x + pr.y, pr.z*(P.y - P.z*el) + pr.w, dz, 1.0); }';
 
 var G3_FS =
 '#version 300 es\n' +
-'precision highp float; in vec3 wp; uniform vec3 col; uniform float dim; out vec4 o;\n' +
+'precision highp float; in vec3 wp; uniform vec3 col; uniform float dim,shad; out vec4 o;\n' +
 'void main(){\n' +
+'  if(shad > .5){ o = vec4(0.0, 0.0, 0.0, .62); return; }\n' +
 '  vec3 N = normalize(cross(dFdx(wp), dFdy(wp)));\n' +
 '  vec3 L1 = normalize(vec3(.52,.62,.59)), L2 = normalize(vec3(-.63,.20,.75)), L3 = normalize(vec3(-.18,-.10,-.98));\n' +
 '  vec3 c = col*(.50 + 1.07*max(dot(N,L1),0.)) + col*.27*max(dot(N,L2),0.)\n' +
@@ -4542,7 +4555,7 @@ function g3Init(){
   if(!gl.getProgramParameter(pr, gl.LINK_STATUS)){ g3fail = true; return false; }
   gl.useProgram(pr);
   var U = {};
-  ['mn','sc','bo','bx','by','bz','pr','el','col','dim'].forEach(function(n){ U[n] = gl.getUniformLocation(pr, n); });
+  ['mn','sc','bo','bx','by','bz','pr','el','col','dim','shad'].forEach(function(n){ U[n] = gl.getUniformLocation(pr, n); });
   function b64(s){
     var r = atob(s), a = new Uint8Array(r.length), i;
     for(i = 0; i < r.length; i++) a[i] = r.charCodeAt(i);
@@ -4591,23 +4604,40 @@ function g3Draw(){
   var ay = 2 * k / VH, by = -2 * (shakeY * SC + k * (FLOOR - cyv)) / VH;
   gl.uniform4f(U.pr, ax, bx, ay, by);
   gl.uniform1f(U.el, EL);
-  for(var i = 0; i < 2; i++){
-    var b = B[i];
-    var J = b.drawJ || poseOf(b);
-    var BN = g3Bones(J);
-    var dim = b.down ? 0.55 : 1;
-    var parts = G3.figs[b.i];
-    for(var p = 0; p < parts.length; p++){
-      var part = parts[p], bn = BN[part.b];
-      if(!bn) continue;
-      gl.bindVertexArray(part.va);
-      gl.uniform3fv(U.mn, part.mn); gl.uniform3fv(U.sc, part.sc);
-      gl.uniform3fv(U.col, part.c); gl.uniform1f(U.dim, dim);
-      gl.uniform3fv(U.bo, bn.o); gl.uniform3fv(U.bx, bn.x);
-      gl.uniform3fv(U.by, bn.y); gl.uniform3fv(U.bz, bn.z);
-      gl.drawElements(gl.TRIANGLES, part.ni, gl.UNSIGNED_SHORT, 0);
+  /* Два прохода. Сперва тени: глубина выключена, смешивание по МАКСИМУМУ —
+     иначе налезающие друг на друга части копили бы альфу и силуэт выходил
+     пятнистым. Потом бойцы: глубина включена, смешивания нет, они закрывают
+     свою тень там, где перекрывают её на экране. */
+  function pass(shadow){
+    gl.uniform1f(U.shad, shadow ? 1 : 0);
+    for(var i = 0; i < 2; i++){
+      var b = B[i];
+      var J = b.drawJ || poseOf(b);
+      var BN = g3Bones(J);
+      var dim = b.down ? 0.55 : 1;
+      var parts = G3.figs[b.i];
+      for(var p = 0; p < parts.length; p++){
+        var part = parts[p], bn = BN[part.b];
+        if(!bn) continue;
+        gl.bindVertexArray(part.va);
+        gl.uniform3fv(U.mn, part.mn); gl.uniform3fv(U.sc, part.sc);
+        gl.uniform3fv(U.col, part.c); gl.uniform1f(U.dim, dim);
+        gl.uniform3fv(U.bo, bn.o); gl.uniform3fv(U.bx, bn.x);
+        gl.uniform3fv(U.by, bn.y); gl.uniform3fv(U.bz, bn.z);
+        gl.drawElements(gl.TRIANGLES, part.ni, gl.UNSIGNED_SHORT, 0);
+      }
     }
   }
+  if(G3_SHADOW){
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    pass(true);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+  }
+  pass(false);
   gl.bindVertexArray(null);
   return true;
 }
@@ -4642,7 +4672,7 @@ function drawStage(){
      ними лучи, брызги и следы, а киношный слой видит их как часть кадра.
      Не вышло (нет WebGL2, не приехал хвост) — рисуем по-старому. */
   if(r3d && g3Draw()){
-    drawPair('shadow');                       // тень остаётся двумерной: она лежит на полу
+    if(!G3_SHADOW) drawPair('shadow');        // запасное двумерное пятно, если силуэт выключен
     cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.drawImage(G3.c, 0, 0, cv.width, cv.height);
     cx.restore();
@@ -5796,7 +5826,13 @@ function frame(now){
    делает только явное нажатие кнопки. */
 var fwBuf = [], FW_N = 90, FW_MS = 24;
 function filmWatch(raw){
-  if(!film || filmTier < 1 || paused) return;
+  if(paused) return;
+  /* Сторож следит, пока есть что снять: ступени плёнки, а когда они кончились —
+     объёмные бойцы. Раньше он замолкал, едва плёнка выключалась, и объём на
+     слабом телефоне оставался без защиты. Лестница односторонняя: обратно
+     поднимает только явное нажатие кнопки. */
+  var watching = (film && filmTier >= 1) || r3d;
+  if(!watching) return;
   if(!(seq || phase === 'reveal' || phase === 'replay')){ if(fwBuf.length) fwBuf.length = 0; return; }
   if(raw <= 0 || raw >= 64) return;                  // пропуски кадра при уходе в фон не считаем
   fwBuf.push(raw);
@@ -5805,9 +5841,13 @@ function filmWatch(raw){
   var med = srt[FW_N >> 1];
   fwBuf.length = 0;
   if(med > FW_MS){
-    filmTier--;
-    if(filmTier <= 0){ filmTier = 0; film = false; }
-    storeFilm(); paintFilm();
+    if(film && filmTier >= 1){
+      filmTier--;
+      if(filmTier <= 0){ filmTier = 0; film = false; }
+      storeFilm(); paintFilm();
+    } else if(r3d){
+      setR3D(false);                                 // плёнка уже снята, а кадры не держатся
+    }
   }
 }
 
@@ -7319,7 +7359,10 @@ document.getElementById('flm').addEventListener('click', function(ev){
 document.getElementById('d3').addEventListener('click', function(ev){
   ev.stopPropagation(); setR3D(!r3d);
 });
-try { r3d = localStorage.getItem('klinch.r3d') === '1'; } catch(e){}
+try {                                     // сохранённый выбор перекрывает умолчание ТОЛЬКО если он есть:
+  var rv = localStorage.getItem('klinch.r3d');   // иначе getItem вернёт null, сравнение даст false
+  if(rv !== null) r3d = rv === '1';              // и объём выключался бы у всех, кто его не трогал
+} catch(e){}
 paintR3D();
 try { muted = localStorage.getItem('klinch.muted') === '1'; } catch(e){}
 try {
