@@ -3586,7 +3586,7 @@ function impulseFor(id, lvl, mode, back){
       ? {head:{x:back * 2.0, y:.4}, hspin:-back * .70, torso:{x:back * 4.6, y:1.4}, tspin:-back * .75, sup:[.05, .005], feet:.20,
          st:{hip:6, lean:-.55, hold:260, end:820, sway:.02, drop:4.5}}
       : {head:{x:back * 5.5, y:-1.0}, hspin:back * 1.1, torso:{x:back * 4.5, y:-.5}, tspin:back * .60, sup:[.022, .0035], feet:.10,
-         st:{hip:8, lean:.40, hold:290, end:960, sway:.09, drop:3}};            // кросс: сносит на шаг и ведёт
+         st:{hip:8, lean:.40, hold:320, end:1030, sway:.09, drop:3}};            // кросс: сносит на шаг и ведёт
   if(id === 'spinLand')                            // вертушка: разгон по дуге, сносит с ног
     return lvl === 'body'
       ? {head:{x:back * 3.0, y:.2}, hspin:-back * .6, torso:{x:back * 6.6, y:1.2}, tspin:-back * .8, sup:[.06, .007], feet:.26,
@@ -3607,8 +3607,8 @@ function impulseFor(id, lvl, mode, back){
          st:{hip:3.5, lean:.20, hold:120, end:660, sway:.08, drop:3}};
   if(id === 'uppercut')                            // снизу вверх: голову подбрасывает и заваливает назад; в корпус — сгибает пополам
     return lvl === 'body'
-      ? {head:{x:back * 1.0, y:-.4}, hspin:-back * .5, torso:{x:back * 2.2, y:-1.6}, tspin:-back * .55, sup:[.05, .006], feet:.18,
-         st:{hip:9, lean:-.50, hold:240, end:800, sway:.02, drop:6}}
+      ? {head:{x:back * 2.6, y:-.4}, hspin:-back * .5, torso:{x:back * 4.0, y:-1.6}, tspin:-back * .55, sup:[.05, .006], feet:.18,
+         st:{hip:11, lean:-.47, hold:220, end:740, sway:.02, drop:6}}
       : {head:{x:back * 2.0, y:-3.0}, hspin:back * 1.8, torso:{x:back * 1.6, y:-5.5}, tspin:back * .30, sup:[.014, .0028], feet:.06,
          st:{hip:4.5, lean:.46, hold:190, end:780, sway:.07, drop:-1.5}};
   return lvl === 'body'                            // на последних силах и лёгкий удар шатает
@@ -3628,6 +3628,8 @@ function ragHit(b, mode, id, lvl, back){
   var r = b.rag, k;
   slaveRag(b);
   setRagStatic(r, false);
+  r.bodies.forEach(function(o){ o._q = null; });
+  pacc = 0;                                         // шаг физики отсчитывается от удара: на стоп-кадре тело не убегает вперёд
   for(k = 0; k < r.bodies.length; k++){
     r.bodies[k].frictionAir = mode === 'down' ? .018 : .022;
     r.bodies[k].collisionFilter.mask = mode === 'down' ? CAT_FLOOR : 0;
@@ -3672,6 +3674,7 @@ function stepPhys(ms){
   if(pacc > 120) pacc = 120;
   var n = 0;
   while(pacc >= 16.667 && n < 4){
+    for(i = 0; i < 2; i++) if(B[i].rd) B[i].rag.bodies.forEach(function(o){ o._q = {x:o.position.x, y:o.position.y, a:o.angle}; });
     MJ.Engine.update(eng, 16.667); pacc -= 16.667; n++;
     for(i = 0; i < 2; i++) if(B[i].rd) limitHinges(B[i].rag, B[i].face);
   }
@@ -3757,9 +3760,18 @@ function ragResetAll(){
 function endOf(body, d){
   return {x:body.position.x + Math.cos(body.angle) * d, y:body.position.y + Math.sin(body.angle) * d};
 }
+/* Физика шагает по 16.7 мс, а в рапиде это раз в три кадра: тело после удара
+   шло рывками (0.5, 0.5, 5.6 единицы). Рисуется путь от прошлого шага к
+   нынешнему: ровно, и на стоп-кадре перчатка стоит на самой точке касания.
+   Достраивать вперёд нельзя: на торможении тело перелетало и отскакивало. */
+function between(b){
+  var r = b.rag, e = clamp(pacc / 16.667, 0, 1) - 1;
+  function v(o){ var q = o._q; return q ? {position:{x:o.position.x + (o.position.x - q.x) * e, y:o.position.y + (o.position.y - q.y) * e}, angle:o.angle + (o.angle - q.a) * e} : o; }
+  return {torso:v(r.torso), head:v(r.head), arms:[r.arms[0].map(v), r.arms[1].map(v)], legs:[r.legs[0].map(v), r.legs[1].map(v)], feet:r.feet};
+}
 /* скелет из физических тел в том же виде, что и позный — рисуется тем же кодом */
 function ragJ(b){
-  var r = b.rag, f = b.face, t = r.torso, a = t.angle, k;
+  var r = between(b), f = b.face, t = r.torso, a = t.angle, k;
   var up = {x:Math.sin(a), y:-Math.cos(a)};
   var fw = {x:Math.cos(a) * f, y:Math.sin(a) * f};
   var h = TORSO_H / 2;
@@ -3815,7 +3827,7 @@ function ragJ(b){
         var bw = sstep(40, 170, b.rd.t) * (1 - sstep(b.rd.st.q.end - 330, b.rd.st.q.end - 40, b.rd.t));
         px = lerp1(px, hip.x + (neck.x - hip.x) * (k ? .30 : .44) + fw.x * 6.5 - ar.sh.x, bw); py = lerp1(py, hip.y + (neck.y - hip.y) * (k ? .30 : .44) + fw.y * 6.5 - ar.sh.y, bw);
       }
-      if(b.rd.st) w = Math.max(w, sstep(0, 45, b.rd.t));        // рука куклы по инерции улетает за спину — поза забирает её сразу
+      if(b.rd.st) w = Math.max(w, sstep(0, 130, b.rd.t));        // рука куклы по инерции улетает за спину — поза её забирает, но не рывком
       /* Кисть идёт к цели ПЕРЕД грудью: кратчайший угол из высокого блока к
          животу лежал через спину (замер: перчатка на 21 единицу за осью тела). */
       var aw = b.rd.aw || (b.rd.aw = []), qa = Math.atan2(qy, qx), fa = f > 0 ? 0 : Math.PI;

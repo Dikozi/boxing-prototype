@@ -18,7 +18,7 @@ const ALL = {
   stick:130,   // мс после удара, пока перчатка касается соперника (ближе касания + 1.5) — кулак не висит у лица
   into:3.5,    // на сколько единиц голова, возвращаясь, заезжает вперёд за свою стойку
   home:420,    // мс, за которые бьющая рука возвращается к своему подбородку (ближе 15 единиц)
-  jerk:9,      // смена скорости головы за кадр вне ±50 мс от удара
+  jerk:4.5,    // смена скорости головы за кадр вне ±50 мс от удара: в рапиде физика шагала раз в три кадра, и тело шло рывками
   floor:.8,    // стопа пропустившего не уходит под настил
   base:9,      // между стопами не меньше стольких единиц (в стойке 24): ноги не сходятся вместе
   drag:2.2,    // стоящая на настиле стопа не едет: единиц за кадр
@@ -36,7 +36,8 @@ const ALL = {
     const wr = a => { while(a > 180) a -= 360; while(a < -180) a += 360; return a; }, L3 = (a, c) => Math.hypot(a.x - c.x, a.y - c.y, (a.z || 0) - (c.z || 0));
     for(const key of keys) for(const me of [0, 1]){
       const [id, lvl] = key.split('/');
-      game = 'klinch'; mode = 'pvp'; newFight(); resetRing(); phase = 'reveal'; lastT = 0; step(60);
+      game = 'klinch'; mode = 'pvp'; newFight(); resetRing(); phase = 'reveal'; for(const z of B){ z.breath = 0; z.driftN = 0; z.driftT = -9; z.drift = [0, 0]; } let ms = 7; Math.random = () => { ms = (ms * 1664525 + 1013904223) >>> 0; return ms / 4294967296; }; pacc = 0;   // дыхание и покачивание одинаковы от прогона к прогону
+      lastT = 0; step(60);
       B[me].charge = id === 'crossLand' ? 'cross' : id === 'spinLand' ? 'spin' : B[me].charge; step(60);
       const D = dmgOf({id, lvl}), pair = (x, y) => me ? [y, x] : [x, y];
       const rec = {round:1, choices:pair({id, lvl}, {id:lvl === 'head' ? 'bblock' : 'block'}), out:pair({type:'atk', dmg:D, mult:1, why:'', ok:true}, {type:'def', dmg:0}),

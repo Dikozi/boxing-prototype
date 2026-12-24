@@ -31,7 +31,8 @@ const T = {
     const wr = a => { while(a > 180) a -= 360; while(a < -180) a += 360; return a; }, D3 = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
     for(const id of ['spinLand', 'kick']) for(const df of ['попал', 'блок', 'мимо']) for(const lvl of ['head', 'body']) for(const me of [0, 1]){
       if(df !== 'попал' && me) continue;
-      game = 'klinch'; mode = 'pvp'; newFight(); resetRing(); phase = 'reveal'; lastT = 0; step(60);
+      game = 'klinch'; mode = 'pvp'; newFight(); resetRing(); phase = 'reveal'; for(const z of B){ z.breath = 0; z.driftN = 0; z.driftT = -9; z.drift = [0, 0]; } let ms = 7; Math.random = () => { ms = (ms * 1664525 + 1013904223) >>> 0; return ms / 4294967296; }; pacc = 0;   // дыхание и покачивание одинаковы от прогона к прогону
+      lastT = 0; step(60);
       if(id === 'spinLand') B[me].charge = 'spin'; step(60); const spin = id === 'spinLand';
       const hit = df === 'попал', shut = df === 'блок', D = Math.round(ACT[id].dmg * (hit ? 1 : shut ? .5 : 0)), pair = (x, y) => me ? [y, x] : [x, y];
       const def = df === 'мимо' ? 'step' : (lvl === 'head') === hit ? 'bblock' : 'block';
