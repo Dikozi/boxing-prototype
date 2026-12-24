@@ -26,7 +26,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     const waitFrames=tr.filter(q=>q.wait).length, hurtUnderPanel=tr.filter(q=>q.cut && q.wait && q.hurt).length;
     const minAng=Math.min(...tr.filter(q=>!q.cut && q.rd).map(q=>q.ang), 180);
     const last=tr[tr.length-1];
-    return {голова_за_краем_px:+Math.max(...tr.slice(-20).map(q=>q.out)).toFixed(0), кадров:tr.length, панель_до_кадра:lastPanel, физика_с_кадра:firstRd, падение_видно_кадров:visible, падение_под_панелью_кадров:hidden,
+    return {голова_за_краем_px:+Math.max(...tr.filter(q=>q.t>=tr[tr.length-1].t-200).map(q=>q.out)).toFixed(0), кадров:tr.length, панель_до_кадра:lastPanel, физика_с_кадра:firstRd, падение_видно_кадров:visible, падение_под_панелью_кадров:hidden,
             ждал_кадров:waitFrames, реакция_под_панелью:hurtUnderPanel, мин_угол_в_падении:+minAng.toFixed(0), лежит_в_конце:last.down && last.hipY<8, таз_в_конце:+last.hipY.toFixed(1)};
   });
   console.log(JSON.stringify(r));
