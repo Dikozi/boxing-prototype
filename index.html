@@ -3901,7 +3901,7 @@ function applyImpact(rec, only){                       // only — первый 
         burst(hp.x, hp.y, 8, .25, '#cfe6ff');
         freeze += 45; shake = Math.max(shake, 1.8);
       }
-      popAt(d.J.head.x, d.J.head.y - 22, dd === 'step' ? 'МИМО' : (dd === 'slip' ? 'НЫРОК!' : 'БЛОК!'), 'good');
+      popAt(d.J.head.x, d.J.head.y - 22, runOf(seq.rec, i) >= READ_AT ? 'ЖДАЛ!' : dd === 'step' ? 'МИМО' : (dd === 'slip' ? 'НЫРОК!' : 'БЛОК!'), 'good');
       if(rec.ctr && rec.ctr[j]) d.ctr = true;
     }
   }
@@ -7454,6 +7454,7 @@ function screenStart(){
       '🥊 <span class="k">Апперкот</span> — 32 урона, сразу. Ловит присевшего: и в голову, и в корпус в полтора раза больнее. В голову гасится высоким блоком, в корпус — блоком корпуса. За промах доплачивает выносливостью.<br>' +
       '🤜 <span class="k">Хук</span> — 26 урона, сразу. Идёт вокруг: высокий блок и блок корпуса гасят его лишь наполовину. Нырок уводит из-под него голову, но не корпус.<br>' +
       '💥 <span class="k">Кросс</span> — 50 урона с замахом: объявляется сейчас, прилетает в следующем раунде. Соперник видит замах. Сильно выматывает.</div>' +
+      '<div><b>Повтор</b><br>Соперник помнит твои последние ходы. Один и тот же удар третий раз подряд он уже ждёт: закроется и ответит контратакой. Меняй удары — или приучи его к одному и ударь другим.</div>' +
       '<div><b>Серии</b><br>Два удара за один размен: урона больше, сил уходит больше. Угадали твою серию — соперник получает контратаку. Пропустил удар в самом размене — второй удар серии вдвое слабее, а прямой сбивает его совсем. Ниже ' + LOW_ST + ' выносливости серии недоступны.<br>' +
       '⚡ <span class="k">Двойка</span> — прямой и кросс в голову, 16 и 24. Догоняет шаг назад и проходит над блоком корпуса. Гаснет о высокий блок и нырок.<br>' +
       '🔀 <span class="k">Связка</span> — хук в корпус и апперкот в голову, 14 и 22. Хоть одним ударом достаёт сквозь любой блок и ловит нырок. Спасает от неё только шаг назад.</div>' +
@@ -7713,6 +7714,7 @@ function resRow(i, rec, full){
   else if(o.dmg === 0){ why = 'Мимо: ' + o.why + '.'; badge = '<span class="hit zero">0</span>'; }
   else { why = (o.mult < 1 ? 'Частично: ' : 'Попал: ') + o.why + '.';
          badge = '<span class="hit' + (o.mult < 1 ? ' half' : '') + '">−' + o.dmg + '</span>'; }
+  if(o.type === 'atk' && o.mult < 1 && !o.clash && runOf(rec, i) >= READ_AT) why += ' <span style="color:var(--warn)">Один и тот же удар ' + runOf(rec, i) + '-й раз подряд — его ждали.</span>';
   if(o.tired) why += ' <span style="color:var(--warn)">Выдохся — урон на треть меньше.</span>';
   var wn = woundNews(i, rec); if(wn) why += '<div class="warnline" style="margin-top:3px">' + wn.replace(/(^|· )(\S+ )(\S)/g, function(m, a, b, c){ return a + b + c.toUpperCase(); }) + '</div>';
   return '<div class="res ' + F[i].cls + '"><div class="top"><span class="who">' + F[i].ico + ' ' +
@@ -8417,7 +8419,7 @@ var CAREER = [
    sk:{look:mkLook({chest:1.17, waist:1.44, neck:1.38, arm:1.26, leg:1.30, mus:.5, belly:2.5, head:1, jaw:.75, chin:.35, nose:.45, brow:.5, hair:'flat', beard:'stache', ink:1}), skin:'#c08a63', skinL:'#e4b58c', hair:'#241309', crop:1, tk:'#9c1f1a', trunk:'#4a1010', trunkL:'#ff8a7a'}},
   {n:'БАРРАКУДА', ico:'🦈', lvl:'mid', say:'Закрывается, ждёт ошибку и наказывает кроссом.',
    weak:'Живёт замахом на кросс. Прямой в голову по замаху бьёт вдвое.',
-   st:{w:{cross:15, block:6, bblock:3, step:2, jabH:-4, jabB:-4, kickH:-6, kickB:-6, spinH:-9, spinB:-9, hookB:-4, upB:-4, duo:2, mix:-6},
+   st:{w:{cross:21, block:6, bblock:3, step:2, jabH:-4, jabB:-4, kickH:-6, kickB:-6, spinH:-9, spinB:-9, hookB:-4, upB:-4, duo:2, mix:-6},
        pose:{h0:[0, 13], h1:[-1, -1], lean:-.10, hip:0, bob:.6}},
    sk:{look:mkLook({chest:.915, waist:.785, neck:.88, arm:.85, leg:.845, mus:1.6, head:.99, jaw:-.1, chin:.25, nose:.1, cheek:.9, brow:.3, hair:'rows', beard:'goat', ink:2}), skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, tk:'#0c5f66', trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
   {n:'ГРАНИТ',    ico:'🗿', lvl:'mid', say:'Держит удар, прячет голову и выматывает корпусом.',
@@ -8515,6 +8517,38 @@ function botRandomLegal(i){                          // ошибка лёгко�
   var ids = legal(i), id = ids[Math.floor(Math.random() * ids.length)];
   return ACT[id].level ? {id:id, lvl:Math.random() < .5 ? 'head' : 'body'} : {id:id};
 }
+/* Повтор. Из последних пяти СВОБОДНЫХ ходов игрока (удар после замаха — не
+   выбор) считается, сколько раз был каждый; два подряд идут за три. Третий
+   одинаковый бот уже ждёт. До этого он верил в повтор слишком поздно, и любой
+   удар, который долбят весь бой, брал у трудного 70…90 %. Подглядывания нет:
+   ход текущего раунда бот выбирает раньше игрока. */
+var READ_N = 5, READ_B = 2.5, READ_AT = 3, READ_T = .6;      // окно, вес повтора, с какого раза замечен, во сколько раз решительнее, когда замечен
+var READ_P = {easy:.7, mid:1};                    // как часто, заметив, считает размен, а не бьёт наугад
+function botSeen(){
+  var m = {}, last = null, run = true, n = 0, i, c;
+  for(i = bouts.length - 1; i >= 0 && n < READ_N; i--){
+    c = bouts[i].choices[0]; if(!c || c.id === 'crossLand' || c.id === 'spinLand') continue;
+    m[c.id] = (m[c.id] || 0) + 1; n++;
+    if(n === 1) last = c.id; else if(n === 2 && c.id === last) m[c.id]++;
+  }
+  return m;
+}
+/* Который раз подряд боец i бьёт этим ударом на раунде rec (для слов на ринге и в разборе). */
+function runOf(rec, i){
+  var k = bouts.indexOf(rec), id = rec.choices[i].id, n = 1, c;
+  if(ACT[id].kind !== 'attack' || id === 'crossLand' || id === 'spinLand' || k < 0) return 0;
+  while(--k >= 0){ c = bouts[k].choices[i]; if(c.id === 'crossLand' || c.id === 'spinLand') continue; if(c.id !== id) break; n++; }
+  return n;
+}
+/* Какой ход бот раскусил: самый частый из доступных сейчас; null — читать нечего. */
+function botRead(){
+  if(game === 'mma') return null;
+  var m = botSeen(), L = legal(0), b = null, i, n = 0, k;
+  for(k in m) n++;
+  var at = n <= 2 && bouts.length >= READ_N - 1 ? 2 : READ_AT;              // весь запас — два удара: чередование тоже повтор
+  for(i = 0; i < L.length; i++) if((m[L[i]] || 0) >= at && (!b || m[L[i]] > m[b])) b = L[i];
+  return b;
+}
 /* Распределение ходов игрока: его последние десять ходов с добавкой, чтобы
    невиданное не обнулялось. Уже объявленный ход (заряд) — точка. */
 function botPlayerDist(){
@@ -8523,13 +8557,18 @@ function botPlayerDist(){
   for(i = 0; i < L.length; i++){ id = L[i];
     if(ACT[id].level){ opts.push({id:id, lvl:'head'}); opts.push({id:id, lvl:'body'}); } else opts.push({id:id}); }
   var n = bouts.length, w = [], tot = 0;
-  var reads = styleNow() && styleNow().reads;                 // читает только последние ходы, зато верит им сильнее
-  for(k = 0; k < opts.length; k++) w[k] = reads ? .03 : .5;
+  var known = botRead(), reads = styleNow() && styleNow().reads;                 // читает только последние ходы, зато верит им сильнее
+  for(k = 0; k < opts.length; k++) w[k] = reads ? .03 : known ? .1 : .5;
   for(i = Math.max(0, n - (reads || 10)); i < n; i++){
     var hc = bouts[i].choices[0]; if(!hc) continue;
     for(k = 0; k < opts.length; k++) if(opts[k].id === hc.id && (opts[k].lvl || null) === (hc.lvl || null)) w[k] += 1;
   }
-  for(k = 0; k < opts.length; k++) tot += w[k];
+  var seen = botSeen(), base = w.slice();
+  for(k = 0; k < opts.length; k++) if((n = seen[opts[k].id] || 0) > 1){       // вес повтора делится по уровням так же, как сами ходы
+    for(i = 0, tot = 0; i < opts.length; i++) if(opts[i].id === opts[k].id) tot += base[i];
+    w[k] += READ_B * (n - 1) * (n - 1) * base[k] / tot;
+  }
+  for(k = 0, tot = 0; k < opts.length; k++) tot += w[k];
   return opts.map(function(c, k){ return {c:c, p:w[k] / tot}; });
 }
 /* Урон размена по формулам правил, без побочных эффектов и без кубика. */
@@ -8557,7 +8596,7 @@ function botExchange(mine, his){
 var HARD_TEMP = 6.0;      // привередливость: меньше — ближе к жёсткому максимуму
 var HARD_REPEAT = 8.0;    // штраф за тот же удар второй раз подряд
 var hardLast = null;      // что трудный выбрал в прошлом раунде
-var CTR_WORTH = 8;        // во что трудный ценит заработанную контратаку: половина урона, который она добавит
+var CTR_WORTH = 8;        // во что трудный ценит контратаку, которую подарит угаданной серией; свою считает ctrPrice
 /* Стиль соперника карьеры: надбавка к цене хода в единицах урона. Ключ хода —
    тот же, что у весов лёгкого бота, поэтому одна таблица служит обоим. */
 var KEY_OF = {jab:'jab', uppercut:'up', hook:'hook', kick:'kick', spin:'spin'};
@@ -8568,8 +8607,23 @@ function styleOf(c){
   return (t.w[k] || 0) - (t.w[k] && hardLast === c.id && t.w[k] > 0 ? 3 : 0);
 }
 
+/* Чего на самом деле стоит контратака против этих ходов: лучший размен с ней
+   минус лучший без неё. Постоянная (8) занижала её втрое, и бот, даже зная удар
+   наверняка, раскручивал под него вертушку вместо блока с ответом. */
+function ctrPrice(dist){
+  var was = F[1].ctr, best = [0, 0], L = legal(1), z, i, k, j, v, c;
+  for(z = 0; z < 2; z++){ F[1].ctr = !!z;
+    for(i = 0; i < L.length; i++) if(ACT[L[i]].kind === 'attack' && L[i] !== 'cross' && L[i] !== 'spin') for(k = 0; k < (ACT[L[i]].level ? 2 : 1); k++){
+      c = {id:L[i], lvl:k ? 'body' : 'head'}; v = 0;
+      for(j = 0; j < dist.length; j++){ var e = botExchange(c, dist[j].c); v += dist[j].p * (e.dealt - e.taken * 1.1); }
+      if(v > best[z]) best[z] = v;
+    } }
+  F[1].ctr = was; return .85 * (best[1] - best[0]);
+}
+
 function botChooseHard(noise){
   var dist = botPlayerDist(), L = legal(1), cands = [], i, k, j, c;
+  var read = !choices[0] && botRead(), ctrW = Math.max(styleNow() && styleNow().ctr || 0, ctrPrice(dist)), temp = (styleNow() && styleNow().temp || HARD_TEMP) * (read ? READ_T : 1);
   var meTired = F[1].st < LOW_ST;
   for(i = 0; i < L.length; i++){
     var id = L[i], opts = ACT[id].level ? [{id:id, lvl:'head'}, {id:id, lvl:'body'}] : [{id:id}];
@@ -8580,10 +8634,11 @@ function botChooseHard(noise){
         var e = botExchange(c, dist[j].c), val = e.dealt - e.taken * 1.1;
         if(c.id === 'cross' || c.id === 'spin'){       // замах: платит сейчас, бьёт в следующем раунде
           var nxt = c.id === 'cross' ? {id:'crossLand'} : {id:'spinLand', lvl:c.lvl || 'head'};
-          val += .8 * botExchange(nxt, dist[j].c).dealt;
+          var land = botExchange(nxt, dist[j].c); val += .8 * land.dealt;
+          val = (val - land.taken * 1.1) / 2;       // замах — это два раунда, и ответ прилетит дважды
         }
         var hq = dist[j].c, hr = ACT[c.id].kind === 'defense' && ACT[hq.id].kind === 'attack' && hq.id !== 'cross' && hq.id !== 'spin' ? resolve(hq, c) : null;
-        if(hr && ctrEarn(c, hq, {type:'atk', mult:hr.mult, shut:hr.shut})) val += styleNow() && styleNow().ctr || CTR_WORTH;
+        if(hr && ctrEarn(c, hq, {type:'atk', mult:hr.mult, shut:hr.shut})) val += ctrW;
         var mr = COMBO[c.id] ? resolve(c, hq) : null; if(mr && mr.shut) val -= CTR_WORTH;              // угаданная серия открывает
         v += dist[j].p * val;
       }
@@ -8601,7 +8656,7 @@ function botChooseHard(noise){
   for(i = 0; i < cands.length; i++) if(cands[i].v > mx) mx = cands[i].v;
   var sum = 0;
   for(i = 0; i < cands.length; i++){
-    cands[i].w = Math.exp((cands[i].v - mx) / (styleNow() && styleNow().temp || HARD_TEMP));
+    cands[i].w = Math.exp((cands[i].v - mx) / temp);
     sum += cands[i].w;
   }
   var r = Math.random() * sum, acc = 0, pick = cands[cands.length - 1].c;
@@ -8660,7 +8715,7 @@ function pickWeightedKey(w){
   return keys[keys.length - 1];
 }
 function botChoose(){
-  if(botLevel === 'hard' || (botLevel === 'mid' && Math.random() >= BOT_MIX)) return botChooseHard(.6);
+  if(botLevel === 'hard' || (botLevel === 'mid' && Math.random() >= BOT_MIX) || Math.random() < (botRead() ? READ_P[botLevel] || 0 : 0)) return botChooseHard(.6);
   var me = F[1], op = F[0], tiredMe = me.st < LOW_ST;
   var w = {jabH:20, jabB:14, upH:10, upB:7, hookH:9, hookB:6, kickH:7, kickB:6, spinH:4, spinB:4, cross:7,
            duo:8, mix:7, block:12, bblock:10, slip:12, step:8};
