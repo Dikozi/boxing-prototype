@@ -14,7 +14,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     const CASES=[['crossLand',50,'head',100],['kick',44,'head',100],['spinLand',58,'head',60],['crossLand',50,'head',48]];
     const ang=(a,b2,c)=>{ const ux=a.x-b2.x, uy=a.y-b2.y, vx=c.x-b2.x, vy=c.y-b2.y;
       return Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(Math.hypot(ux,uy)*Math.hypot(vx,vy)+1e-9))))*180/Math.PI; };
-    const out=[]; drawStage=function(){}; cutStart=function(){}; r3d=false;
+    const out=[]; drawStage=function(){};  r3d=false;
     window.requestAnimationFrame=()=>0; let clock=1e6;
     for(const DT of [16.667, 50]) for(const [id,dmg,lvl,hp] of CASES){
       game='box'; mode='pvp'; newFight(); resetRing();

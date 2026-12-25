@@ -8,7 +8,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   const errs = []; p.on('pageerror', e => errs.push('' + e)); await p.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await p.goto(FILE); await p.waitForTimeout(300);
   const r = await p.evaluate(() => {
     const R = [], ok = (n, v, good) => R.push([n, typeof v === 'number' ? +v.toFixed(2) : v, good]);
-    drawStage = function(){}; cutStart = function(){}; r3d = false; let now = 1e6; const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
+    drawStage = function(){};  r3d = false; let now = 1e6; const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
     const V = (a, c) => [c.x - a.x, c.y - a.y, (c.z || 0) - (a.z || 0)], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], cl = x => Math.max(0, Math.min(1, x));
     const seg = (a, c, e, g) => { let m = 1e9, at = 0; for(let i = 0; i <= 40; i++) for(let k = 0; k <= 40; k++){ const s = i / 40, t = k / 40, d = Math.hypot(a.x + (c.x - a.x) * s - e.x - (g.x - e.x) * t, a.y + (c.y - a.y) * s - e.y - (g.y - e.y) * t, (a.z || 0) + ((c.z || 0) - (a.z || 0)) * s - (e.z || 0) - ((g.z || 0) - (e.z || 0)) * t); if(d < m){ m = d; at = s; } } return [m, at]; };
     /* бой с нужным исходом: перебор зёрен, а не подделка записи */

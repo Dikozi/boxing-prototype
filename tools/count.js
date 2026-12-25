@@ -40,7 +40,7 @@ const LIM = {раундов:[6.5, 9.5], до_конца:[0, 14], встал_CPU:
   const T = {jerk:3.6, floor:.9, sit:[14, 34], knee:[34, 58], stand:62, first:[85, 98], second:[55, 82], novice:50, mash:25, up:[.3, 2.6]};
   const sc = await p.evaluate(() => {
     const R = {rows:[], play:{}}; let now = 1e6; const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
-    cutStart = (id, q) => { if(q && q.then) q.then(); }; r3d = false;
+    introStart = (r, th) => th(); r3d = false;
     const seedR = s => { let ms = s; Math.random = () => { ms = (ms * 1664525 + 1013904223) >>> 0; return ms / 4294967296; }; };
     const drop = (v, kdN, md, dmgLvl) => { seedR(7); game = 'klinch'; mode = md || 'pvp'; newFight(); resetRing(); phase = 'reveal'; revealDone = false; for(const z of B){ z.breath = 0; z.driftN = 0; z.driftT = -9; z.drift = [0, 0]; } pacc = 0; lastT = 0;
       rngS = fightSeed = 5; round = 3; F[v].hp = 9; F[v].kd = kdN - 1; const L = dmgLvl || 'head'; choices = v ? [{id:'hook', lvl:L}, {id:'jab', lvl:'body'}] : [{id:'jab', lvl:'body'}, {id:'hook', lvl:L}]; resolveRound(); step(50); R.fin = 0; playRound(lastRec, () => { R.fin++; revealDone = true; }); let g = 0; while(!(seq && seq.cnt) && g++ < 900) step(1); return lastRec; };

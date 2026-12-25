@@ -20,7 +20,7 @@ const T = {
     const out = [], L = (a, c) => Math.hypot(a.x - c.x, a.y - c.y, (a.z || 0) - (c.z || 0)), dg = 180 / Math.PI;
     const ang = (a, m, c) => { const u = [a.x - m.x, a.y - m.y, (a.z || 0) - (m.z || 0)], v = [c.x - m.x, c.y - m.y, (c.z || 0) - (m.z || 0)];
       return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v) + 1e-9)))) * dg; };
-    drawStage = function(){}; cutStart = function(){}; r3d = false; window.requestAnimationFrame = () => 0; let now = 1e6;
+    drawStage = function(){};  r3d = false; window.requestAnimationFrame = () => 0; let now = 1e6;
     const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
     const CASES = [['лицо', 'crossLand', 'head'], ['лицо', 'uppercut', 'head'], ['корпус', 'kick', 'body'], ['корпус', 'hook', 'body'], ['голень', 'kick', 'head']];
     for(const [why, id, lvl] of CASES) for(const me of [0, 1]){

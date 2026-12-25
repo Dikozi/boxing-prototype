@@ -17,7 +17,7 @@ const BODY = 7;        // скорость головы бьющего, един
   const errs = []; p.on('pageerror', e => errs.push('' + e));
   await p.goto('file://' + FILE); await p.waitForTimeout(500);
   const r = await p.evaluate(() => {
-    const out = []; drawStage = function(){}; cutStart = function(){}; r3d = false;
+    const out = []; drawStage = function(){};  r3d = false;
     window.requestAnimationFrame = () => 0; let now = 1e6; const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
     for(const id of ['jab', 'hook', 'uppercut', 'crossLand', 'kick', 'spinLand']) for(const lvl of ['head', 'body', 'блок']) for(const me of [0, 1]){
       if(lvl === 'блок' && me) continue;

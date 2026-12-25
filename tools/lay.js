@@ -63,7 +63,7 @@ const FILE = 'file://' + require('path').resolve(__dirname, '..', 'index.html');
     const p = await (await b.newContext({viewport:{width:w,height:h}})).newPage(), errs=[]; p.on('pageerror',e=>errs.push(''+e));
     await p.goto(FILE); await p.waitForTimeout(200);
     for(const both of [0,1]){
-      await p.evaluate(both=>{ seq=null; game='klinch'; mode='pvp'; beginFight(); cutStart=(id,q)=>{ if(q&&q.then) q.then(); }; F[0].hp=9; if(both) F[1].hp=9; rngS=fightSeed=5; round=3;
+      await p.evaluate(both=>{ seq=null; game='klinch'; mode='pvp'; beginFight(); introStart=(r,th)=>th(); F[0].hp=9; if(both) F[1].hp=9; rngS=fightSeed=5; round=3;
         choices=[both?{id:'hook',lvl:'head'}:{id:'jab',lvl:'body'},{id:'hook',lvl:'head'}]; resolveRound(); phase='reveal'; revealDone=false; render(); runRound(lastRec,()=>{}); }, both);
       await p.waitForTimeout(150); await p.evaluate(()=>skipSeq());
       await p.waitForFunction(()=>seq&&seq.cnt&&seq.cnt.t>300,null,{timeout:20000}); await p.waitForTimeout(250);

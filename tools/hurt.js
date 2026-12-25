@@ -31,7 +31,7 @@ const ALL = {
   const errs = []; p.on('pageerror', e => errs.push('' + e));
   await p.goto('file://' + FILE); await p.waitForTimeout(500);
   const r = await p.evaluate(keys => {
-    const out = [], dg = 180 / Math.PI; drawStage = function(){}; cutStart = function(){}; r3d = false;
+    const out = [], dg = 180 / Math.PI; drawStage = function(){};  r3d = false;
     window.requestAnimationFrame = () => 0; let now = 1e6; const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
     const wr = a => { while(a > 180) a -= 360; while(a < -180) a += 360; return a; }, L3 = (a, c) => Math.hypot(a.x - c.x, a.y - c.y, (a.z || 0) - (c.z || 0));
     for(const key of keys) for(const me of [0, 1]){

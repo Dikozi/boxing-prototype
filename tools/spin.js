@@ -26,7 +26,7 @@ const T = {
   const errs = []; p.on('pageerror', e => errs.push('' + e));
   await p.goto('file://' + FILE); await p.waitForTimeout(500);
   const r = await p.evaluate(() => {
-    const out = [], dg = 180 / Math.PI; drawStage = function(){}; cutStart = function(){}; r3d = false;
+    const out = [], dg = 180 / Math.PI; drawStage = function(){};  r3d = false;
     window.requestAnimationFrame = () => 0; let now = 1e6; const step = n => { for(let i = 0; i < n; i++){ now += 16.667; frame(now); } };
     const wr = a => { while(a > 180) a -= 360; while(a < -180) a += 360; return a; }, D3 = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
     for(const id of ['spinLand', 'kick']) for(const df of ['попал', 'блок', 'мимо']) for(const lvl of ['head', 'body']) for(const me of [0, 1]){
