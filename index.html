@@ -3903,10 +3903,10 @@ function placeSeg(body, p, q){
 function wrapA(a){ return a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI; }
 /* Пределы сгиба: дальнее тело доворачивается вокруг точки шарнира к
    границе, а его относительное вращение гасится. Только для живой куклы. */
-function limitHinges(r, f){
+function limitHinges(r, f, down){
   for(var i = 0; i < r.hinges.length; i++){
     var h = r.hinges[i], a = h.a, d = h.b;
-    if(a.isStatic) continue;
+    if(a.isStatic || h.kid && !down) continue;                       // в стойке ноги ведёт поза, предел таза — только падающему
     var rel = wrapA(d.angle - a.angle - (h.o || 0)) * f, c = rel;
     if(rel < h.lo) c = h.lo; else if(rel > h.hi) c = h.hi; else continue;
     var pv = {x:0, y:0}; rotInto(pv, h.pa, a.angle); pv.x += a.position.x; pv.y += a.position.y;
@@ -3998,7 +3998,7 @@ function ragHit(b, mode, id, lvl, back){
   /* Поза может складывать локоть туже предела шарнира (замер: 17° против
      31°); под рапидом до первого шага физики проходит несколько кадров,
      и кукла рисовалась бы в этой позе как есть. Доворачиваем сразу. */
-  limitHinges(r, b.face);
+  limitHinges(r, b.face, b.down);
   var im = impulseFor(id, lvl, mode, back);
   if(mode !== 'down'){                              // ступни держат настил, верх качается
     r.sup[0].stiffness = im.sup[0]; r.sup[0].damping = .05;
@@ -4031,7 +4031,7 @@ function stepPhys(ms){
   while(pacc >= 16.667 && n < 4){
     for(i = 0; i < 2; i++) if(B[i].rd) B[i].rag.bodies.forEach(function(o){ o._q = {x:o.position.x, y:o.position.y, a:o.angle}; });
     MJ.Engine.update(eng, 16.667); pacc -= 16.667; n++;
-    for(i = 0; i < 2; i++) if(B[i].rd) limitHinges(B[i].rag, B[i].face);
+    for(i = 0; i < 2; i++) if(B[i].rd) limitHinges(B[i].rag, B[i].face, B[i].down);
   }
   for(i = 0; i < 2; i++) updateRd(B[i], ms);
 }
