@@ -1758,6 +1758,7 @@ function fixOver(S, T, L){
    n — откуда приходит удар (от центра цели к кулаку): x назад к бьющему,
    y вниз, z к зрителю; d — расстояние между центрами в касании.
    ========================================================================= */
+var LOOK_REF = null;                                // внешность судьи, см. REF
 var CONTACT = {
   jab:       {n:[-.985, .10, .12],  d:9.7,  bd:9.6},
   hook:      {n:[-.955, .06, .25],  d:8.9,  bd:9.2, brel:[20, 110]},
@@ -1770,7 +1771,7 @@ var CONTACT = {
 /* plan — ещё до удара: перчатки туда только едут, поэтому берётся место, где
    блок их поставит, иначе шаг рассчитан на поднятые в стойке руки и короток. */
 function contactPoint(i, id, lvl, guard, plan){
-  var a = B[i], o = B[1 - i], C = CONTACT[id], J = poseOf(o), f = a.face, n = C.n, d = C.d, cx0, cy0, cz0 = 0;
+  var a = B[i], o = B[1 - i], C = CONTACT[id], J = poseOf(o), f = a.face, n = C.n, d = C.d + girth(1 - i, true), cx0, cy0, cz0 = 0;
   if(guard === 'clash'){                          // голень в голень: ноги встречаются посередине крест-накрест
     return {x:(POS[0] + POS[1]) / 2 + 7 * f, y:lvl === 'body' ? 55 : 36, z:-1.6 * f};
   }
@@ -1779,7 +1780,7 @@ function contactPoint(i, id, lvl, guard, plan){
     if(plan) h = {x:J.neck.x + 5.5 * o.face, y:J.neck.y - 3.5, z:h.z};
     cx0 = h.x; cy0 = h.y; cz0 = (h.z || 0) * .5; d = C.leg ? 6.8 : 7.6;
   } else if(lvl === 'body'){
-    cx0 = J.hip.x + (J.neck.x - J.hip.x) * .46; cy0 = J.hip.y + (J.neck.y - J.hip.y) * .46; d = C.bd; n = C.bn || n;
+    cx0 = J.hip.x + (J.neck.x - J.hip.x) * .46; cy0 = J.hip.y + (J.neck.y - J.hip.y) * .46; d = C.bd + girth(1 - i, false); n = C.bn || n;
   } else { cx0 = J.head.x; cy0 = J.head.y + .6; }
   return {x:cx0 + n[0] * f * d, y:cy0 + n[1] * d, z:cz0 + n[2] * d};
 }
@@ -1831,8 +1832,8 @@ function keepOut(ms){
     var b = B[i], q = !seq || b.rd || b.down || b.win || (game === 'mma' && RP.pos !== 'stand') ? null : seq.rec.choices[i], C = q && CONTACT[q.id], need = 0;
     if(!C){ b.off3 = 0; continue; }
     var k = C.leg ? 1 : leadOf(q.id), e = C.leg ? b.J.legs[1].foot : b.J.arms[k].hand, J = poseOf(B[1 - i]), z = e.z || 0, f = b.face, t = seq.t - seq.imp;
-    [[J.head.x, J.head.y + .6, C.d], [J.hip.x + (J.neck.x - J.hip.x) * .72, J.hip.y + (J.neck.y - J.hip.y) * .72, C.bd - .8],
-     [J.hip.x + (J.neck.x - J.hip.x) * .42, J.hip.y + (J.neck.y - J.hip.y) * .42, C.bd - .8]].forEach(function(s){
+    [[J.head.x, J.head.y + .6, C.d + girth(1 - i, true)], [J.hip.x + (J.neck.x - J.hip.x) * .72, J.hip.y + (J.neck.y - J.hip.y) * .72, C.bd - .8 + girth(1 - i, false)],
+     [J.hip.x + (J.neck.x - J.hip.x) * .42, J.hip.y + (J.neck.y - J.hip.y) * .42, C.bd - .8 + girth(1 - i, false)]].forEach(function(s){
       var m = s[2] - .2, dy = e.y - s[1], h = m * m - dy * dy - z * z;
       if(h > 0) need = Math.max(need, (e.x - s[0]) * f + Math.sqrt(h));
     });
@@ -3854,6 +3855,7 @@ function makeRag(b){
     cons.push(joint(th, {x:THIGH / 2, y:0}, sn, {x:-SHIN / 2, y:0}));
     hinges.push({a:ua, b:fa, pa:{x:UPARM / 2, y:0}, lo:-2.6, hi:.15});
     hinges.push({a:th, b:sn, pa:{x:THIGH / 2, y:0}, lo:-.1, hi:2.6});
+    hinges.unshift({a:torso, b:th, pa:{x:(k ? -3 : 3) * f, y:TORSO_H / 2}, o:Math.PI / 2, lo:-1.9, hi:.6, kid:sn});   // таз: бедро не складывается к груди
   }
   cons.push(joint(torso, {x:0, y:-TORSO_H / 2}, head, {x:0, y:HEAD_R * .8}, .78, .12));
   cons.push(joint(torso, {x:4.5 * f, y:-TORSO_H / 2}, head, {x:4.5 * f, y:HEAD_R * .8}, .5, .25)); // шея сопротивляется вращению
@@ -3905,10 +3907,10 @@ function limitHinges(r, f){
   for(var i = 0; i < r.hinges.length; i++){
     var h = r.hinges[i], a = h.a, d = h.b;
     if(a.isStatic) continue;
-    var rel = wrapA(d.angle - a.angle) * f, c = rel;
+    var rel = wrapA(d.angle - a.angle - (h.o || 0)) * f, c = rel;
     if(rel < h.lo) c = h.lo; else if(rel > h.hi) c = h.hi; else continue;
     var pv = {x:0, y:0}; rotInto(pv, h.pa, a.angle); pv.x += a.position.x; pv.y += a.position.y;
-    MJ.Body.rotate(d, (c - rel) * f, pv);
+    MJ.Body.rotate(d, (c - rel) * f, pv); if(h.kid) MJ.Body.rotate(h.kid, (c - rel) * f, pv);      // голень едет с бедром
     MJ.Body.setAngularVelocity(d, a.angularVelocity);
   }
 }
@@ -4260,11 +4262,11 @@ var SKIN = [
      целиком синим и красным — это и мешало картинке выглядеть живой. */
   {body:'#3b7fe0', bodyD:'#1f4f9e', dark:'#17396f', trunk:'#0d2650', trunkL:'#5a9cf5',
    glove:'#b5d3ff', gloveD:'#5b90e6', rim:'#b9d6ff', boot:'#0a172c',
-   hair:'#0e1a30', tape:'#dce9ff', crop:0, eye:'#4b6b8c', beard:0,
+   look:null, tk:null, hair:'#0e1a30', tape:'#dce9ff', crop:0, eye:'#4b6b8c', beard:0,
    skin:'#b98e77', skinL:'#e0bda3', skinD:'#2f3550', skinR:'#79b2ff'},
   {body:'#e04150', bodyD:'#a02531', dark:'#741822', trunk:'#520f17', trunkL:'#f97d89',
    glove:'#ffbcc3', gloveD:'#dd5866', rim:'#ffc2c8', boot:'#2e080d',
-   hair:'#2b0a10', tape:'#ffe3e6', crop:1, eye:'#3a2414', beard:1,
+   look:null, tk:null, hair:'#2b0a10', tape:'#ffe3e6', crop:1, eye:'#3a2414', beard:1,
    skin:'#a9663c', skinL:'#dc9a63', skinD:'#4d2011', skinR:'#ff9057'}
 ];
 
@@ -4289,7 +4291,7 @@ function cinePush(px, py, z, hold, follow){
    на удар (см. applyImpact). Упали оба — камера держит в кадре обоих. */
 function koFall(z){
   var b = B[z], kw = b.koWait; if(!kw) return;
-  b.koWait = null; b.hurt = null;                   // реакция позой уступает физике
+  b.koWait = null; b.hurt = null; crowdUp(1.35);    // реакция позой уступает физике, зал вскакивает
   if(ragHit(b, 'down', kw.id, kw.lvl, kw.f)){
     slowT = RM ? 0 : 1150;
     var two = seq && fellIn(seq.rec, 1 - z); cinePush(b.J.hip.x, b.J.hip.y - 10, two ? 1.1 : 1.52, 1900, two ? -1 : z);
@@ -4704,7 +4706,7 @@ function face(J, f, s, mix, turned, mood, marks){
 
   cx.save();                                     // причёска обрезается по черепу
   cx.beginPath(); cx.ellipse(0, 0, HEAD_R * 1.0, HEAD_R * 1.04, 0, 0, 6.284); cx.clip();
-  cx.fillStyle = s.hair;
+  cx.fillStyle = s.look && s.look.hair === 'bald' ? s.skinL : s.hair;
   cx.beginPath();
   if(turned)      cx.ellipse(0.6, -2.2, HEAD_R * 1.2, HEAD_R * 1.0, 0, 0, 6.284);   // затылок закрыт волосами
   else if(s.crop) cx.ellipse(-2.2, -5.6, HEAD_R * 1.16, HEAD_R * .88, -.20, 0, 6.284);   // назад, с зачёсом
@@ -4746,7 +4748,7 @@ function face(J, f, s, mix, turned, mood, marks){
   cx.strokeStyle = 'rgba(0,0,0,.2)'; cx.lineWidth = .6 / FACE_S;                                              // линия челюсти от уха к подбородку
   cx.beginPath(); cx.moveTo(-3.2, 2.7); cx.quadraticCurveTo(.6, 5.3, 4.6, 3.7); cx.stroke();
   if(s.beard){                                                                                       // щетина по челюсти
-    cx.fillStyle = s.hair; cx.globalAlpha = .28;
+    cx.fillStyle = s.hair; cx.globalAlpha = s.look && s.look.beard ? .85 : .28;
     cx.beginPath(); cx.moveTo(-3.0, 2.2); cx.quadraticCurveTo(.4, 5.6, 4.9, 3.4); cx.quadraticCurveTo(4.6, 2.2, 3.9, 1.6);
     cx.quadraticCurveTo(1.5, 3.4, -2.6, 1.0); cx.closePath(); cx.fill(); cx.globalAlpha = 1;
   }
@@ -4923,7 +4925,7 @@ function depthFor(i){
 }
 
 function boxerParts(b, out){
-  var s = SKIN[b.i], J = projJ(b.drawJ || poseOf(b)), f = b.face, fw = J.fw, up = J.up;
+  var s = SKIN[b.i], J = projJ(b.drawJ || poseOf(b)), f = b.face, fw = J.fw, up = J.up, LK = lookOf(b.i), AK = LK.arm, GK = LK.leg;
   var dim = b.down ? 0.55 : 1;
   function mix(c){ return dim < 1 ? shadeHex(c, dim) : c; }
   var D = depthFor(b.i);
@@ -4995,12 +4997,12 @@ function boxerParts(b, out){
   });
 
   if(!legOut) put('farLeg', function(){
-    leg(J.legs[1], 4.7, 3.3, 2.4, TN, FARL);
+    leg(J.legs[1], 4.7 * GK, 3.3 * GK, 2.4 * GK, TN, FARL);
     cx.fillStyle = mix(s.boot); cx.strokeStyle = INK; cx.lineWidth = 1.5;
     boot(J.legs[1], f, 4.6, 2.5, mix(s.dark));
   });
   if(!rearOut) put('farArm', function(){
-    arm(J.arms[1], 4.2, 2.9, 2.2, TN, FAR);
+    arm(J.arms[1], 4.2 * AK, 2.9 * AK, 2.2 * AK, TN, FAR);
     glove(J.arms[1].hand, b.trail[1][0], unitV(J.arms[1].el, J.arms[1].hand), f,
           mix(farNear ? s.glove : s.gloveD), mix(farNear ? s.gloveD : s.dark), mix(farNear ? s.trunkL : s.dark),
           gloveR() * (farNear ? 1 : .93) * zScale(J.arms[1].hand.z || 0));
@@ -5011,7 +5013,7 @@ function boxerParts(b, out){
        от груди. Прямой многоугольник по одному наклону не согнуть. */
     var LO = J.lo, U1 = J.up1, F1 = J.fw1, CH = J.chest, WD = J.wd;
     var p = function(t, n){
-      t *= TS; n *= TW * WD;
+      t *= TS; n *= TW * WD * (LK.chest + LK.waist) / 2;
       if(t <= LO) return {x:J.hip.x + up.x * t + fw.x * n, y:J.hip.y + up.y * t + fw.y * n};
       var d = t - LO;
       return {x:CH.x + U1.x * d + F1.x * n, y:CH.y + U1.y * d + F1.y * n};
@@ -5126,12 +5128,12 @@ function boxerParts(b, out){
   });
 
   put('nearLeg', function(){
-    leg(J.legs[0], 5.1, 3.6, 2.6, TN, NEARL);
+    leg(J.legs[0], 5.1 * GK, 3.6 * GK, 2.6 * GK, TN, NEARL);
     cx.fillStyle = mix(s.boot); cx.strokeStyle = INK; cx.lineWidth = 1.5;
     boot(J.legs[0], f, 4.8, 2.6, mix(s.trunkL));
   });
   if(legOut) put('kickLeg', function(){
-    leg(J.legs[1], 4.9, 3.4, 2.5, TN, .88);
+    leg(J.legs[1], 4.9 * GK, 3.4 * GK, 2.5 * GK, TN, .88);
     cx.fillStyle = mix(s.boot); cx.strokeStyle = INK; cx.lineWidth = 1.5;
     boot(J.legs[1], f, 4.7, 2.55, mix(s.trunkL));
   });
@@ -5154,9 +5156,9 @@ function boxerParts(b, out){
     face(J, f, s, mix, b.turned > .5, b.mood, b.marks);
   });
 
-  if(rearOut) put('rearArm', function(){ arm(J.arms[1], 4.5, 3.1, 2.4, TN, .88); });
+  if(rearOut) put('rearArm', function(){ arm(J.arms[1], 4.5 * AK, 3.1 * AK, 2.4 * AK, TN, .88); });
   put('nearArm', function(){
-    arm(J.arms[0], 4.8, 3.3, 2.5, TN, NEAR);
+    arm(J.arms[0], 4.8 * AK, 3.3 * AK, 2.5 * AK, TN, NEAR);
     glove(J.arms[0].hand, b.trail[0][0], unitV(J.arms[0].el, J.arms[0].hand), f,
           mix(s.glove), mix(s.gloveD), mix(s.tape), gloveR() * zScale(J.arms[0].hand.z || 0));
   });
@@ -5332,18 +5334,28 @@ function prof(P, t, c){
 }
 /* Радиус головы в направлении (азимут от носа, высота), градусы. Черты лица —
    те же бугры: глазницы, надбровье, скулы, нос, подбородок. */
+/* ВНЕШНОСТЬ. Числа — множители к обычному телу; лицо — добавки к чертам.
+   Рост у всех один: на нём держится точность удара. Толщину корпуса и головы
+   контакт учитывает (girth), поэтому кулак не тонет в широком и не висит
+   перед худым. */
+var LOOK0 = {chest:1, waist:1, neck:1, arm:1, leg:1, mus:1, belly:0, head:1, jaw:0, chin:0, nose:0, crook:0, brow:0, cheek:0, hair:'short', beard:'', band:0, ink:0, scar:0};
+var G3L = LOOK0;                                    // внешность, по которой сейчас строится модель
+function lookOf(i){ var s = SKIN[i]; return s && s.look || LOOK0; }
+function girth(i, head){ var l = lookOf(i); return head ? 4.75 * (l.head - 1) : 4.1 * (l.waist - 1) + .8 * l.belly; }
 function headR(az, el, bare){
   var ce = Math.cos(el * DG), x = ce * Math.cos(az * DG), y = Math.sin(el * DG), z = ce * Math.sin(az * DG);
-  var rx = x > 0 ? 4.75 : 5.5, ry = y > 0 ? 5.55 : 5.7, rz = 4.35 - 1.05 * sstep(0, -.95, y);
+  var rx = x > 0 ? 4.75 : 5.5, ry = y > 0 ? 5.55 : 5.7, L = G3L, rz = 4.35 - (1.05 - .7 * L.jaw) * sstep(0, -.95, y);
   var r = 1 / Math.sqrt(x * x / rx / rx + y * y / ry / ry + z * z / rz / rz), aa = Math.abs(az);
-  if(bare) return r;
-  return r + hump(az, 0, 6.2, el, -14, 5.6, 1.12) + hump(az, 0, 5.4, el, -1, 8, .50) + hump(aa, 9.5, 4.8, el, -18, 3.6, .52) +
-    hump(aa, 23, 8.5, el, 5, 5.2, -.72) + hump(aa, 20, 15, el, 15.5, 4, .46) + hump(aa, 44, 13, el, -6, 7, .5) +
-    hump(aa, 47, 13, el, -27, 9, -.38) + hump(az, 0, 17, el, -31, 9, .5) + hump(az, 0, 13, el, -52, 7, .95) +
-    hump(az, 0, 14, el, -42, 3, -.3) + hump(aa, 70, 13, el, -37, 10, .55) + hump(aa, 72, 15, el, 18, 12, -.25);
+  if(bare) return r * L.head;
+  return L.head * (r + hump(az, -1.6 * L.crook, 6.2, el, -14, 5.6, 1.12 * (1 + L.nose)) + hump(az, 4.2 * L.crook, 5.4 * (1 + .25 * L.crook), el, -1, 8, .50 * (1 + L.nose)) + hump(aa, 9.5, 4.8, el, -18, 3.6, .52 * (1 + .8 * L.nose)) +
+    hump(aa, 23, 8.5, el, 5, 5.2, -.72) + hump(aa, 20, 15, el, 15.5, 4, .46 * (1 + L.brow)) + hump(aa, 44, 13, el, -6, 7, .5 * (1 + L.cheek)) +
+    hump(aa, 47, 13, el, -27, 9, -.38) + hump(az, 0, 17, el, -31, 9, .5) + hump(az, 0, 13 + 5 * L.chin, el, -52, 7, .95 * (1 + L.chin)) +
+    hump(az, 0, 14, el, -42, 3, -.3) + hump(aa, 70, 13, el, -37, 10, .55 * (1 + 1.6 * L.jaw)) + hump(aa, 72, 15, el, 18, 12, -.25));
 }
 
-function g3Model(mma){
+function g3Model(mma, LK){
+  G3L = LK = LK || LOOK0;
+  var ref = LK === LOOK_REF;                         // судья: рубашка, брюки, без перчаток
   var V = [], I = [], parts_ = [], I2 = [], low_ = [];   // parts_ — куски с общей зеркальностью осей: [кость, начало, длина]
   /* Оболочка по сетке. fn(u, v) → {p, a, c, w, m, q}: место в позе покоя, две
      кости, вес второй, материал, пара чисел для шейдера. Материал грани
@@ -5404,7 +5416,8 @@ function g3Model(mma){
            [20.5, 4.7, 7.7], [22.6, 4.3, 7.7], [24.3, 3.6, 6.2], [25.8, 3.05, 3.9], [27.4, 2.7, 2.75], [32, 2.6, 2.6]];
   surf(32, 30, true, function(u, v){
     var y = -1 + 33 * v, a = u * 360 - 180, A = Math.abs(a);
-    var r = ring(a, prof(T, y, 1), prof(T, y, 2), 2.25);
+    var wc = lerp1(LK.waist, LK.chest, sstep(10, 17, y)); wc = lerp1(wc, LK.neck, sstep(22.8, 25.5, y));
+    var r = ring(a, prof(T, y, 1), prof(T, y, 2), 2.25) * wc + hump(a, 0, 62, y, 7.5, 4.6, .8 * LK.belly), r0_ = r, ms = LK.mus * wc;
     r += hump(A, 36, 20, y, 18.7, 2.6, 1.75) + hump(A, 40, 24, y, 15.0, .8, -.62) + hump(a, 0, 6.5, y, 18, 4, -.9);        // грудные, их нижний край, грудина
     r += hump(A, 14, 7.5, y, 13, 1.05, .72) + hump(A, 14, 7.5, y, 10.1, 1.0, .75) + hump(A, 14, 7.5, y, 7.1, 1.1, .72) +
          hump(a, 0, 3.6, y, 9.5, 4.5, -.5);                                                                               // пресс
@@ -5412,9 +5425,12 @@ function g3Model(mma){
     r += hump(A, 112, 24, y, 17, 4.0, 1.3) + hump(A, 142, 13, y, 19.6, 1.9, .95) + hump(A, 150, 9, y, 16.6, 1.3, -.45) + hump(A, 160, 15, y, 22.8, 2.2, 1.0) +
          hump(A, 162, 9, y, 7.5, 4.5, .85) + hump(180, a, 7, y, 13, 9, -.85);                                                 // широчайшие, лопатки, трапеция, хребет
     r += hump(A, 38, 11, y, 25.2, .8, .4) + hump(A, 34, 9, y, 28.5, 2.4, .32);                                              // ключицы, грудино-ключичные
+    r = r0_ + (r - r0_) * ms;
+    if(ref && y < 26.6){ r += .45; }
     var p = [Math.cos(a * DG) * r, y, Math.sin(a * DG) * r], q = [y, 0];
-    if(y < 11.9) return {p:p, a:0, c:3, w:sstep(1, 11, y), m:M_SKIN, q:q};
-    if(y < 26) return {p:p, a:3, c:1, w:sstep(11.5, 20, y), m:M_SKIN, q:q};
+    if(ref && y < 26.6) q = [5, a * DG * r];
+    if(y < 11.9) return {p:p, a:0, c:3, w:sstep(1, 11, y), m:ref ? M_TRIM : M_SKIN, q:q};
+    if(y < 26) return {p:p, a:3, c:1, w:sstep(11.5, 20, y), m:ref ? M_TRIM : M_SKIN, q:q};
     return {p:p, a:1, c:2, w:sstep(26.5, 31.5, y), m:M_SKIN, q:q};
   });
 
@@ -5423,34 +5439,36 @@ function g3Model(mma){
     var y = 5.3 - 11.3 * v, a = u * 360 - 180;
     var rx = y > 3 ? 4.75 : prof([[-6, 1.2, 1.4], [-5, 2.8, 3.2], [-3, 4.5, 5.2], [0, 5.25, 6.3], [3, 4.95, 6.05]], y, 1),
         rz = y > 3 ? 5.85 : prof([[-6, 1.2, 1.4], [-5, 2.8, 3.2], [-3, 4.5, 5.2], [0, 5.25, 6.3], [3, 4.95, 6.05]], y, 2);
-    var r = ring(a, rx, rz, 2.2) + (y > 3 ? 0 : hump(Math.abs(a), 145, 24, y, -.5, 2.4, .45));
-    return {p:[Math.cos(a * DG) * r, y, Math.sin(a * DG) * r], a:0, c:3, w:sstep(1, 11, y) * .9, m:y > 2.7 ? M_TRIM : M_TRUNK,
-            q:[g3Wrap(Math.abs(a) - 90) * DG * r, y]};
+    var wl = y > 1 ? LK.waist : lerp1(LK.waist, LK.leg, sstep(1, -3, y));
+    var r = ring(a, rx, rz, 2.2) * wl + hump(a, 0, 62, y, 7.5, 4.6, .8 * LK.belly) + (y > 3 ? 0 : hump(Math.abs(a), 145, 24, y, -.5, 2.4, .45));
+    return {p:[Math.cos(a * DG) * r, y, Math.sin(a * DG) * r], a:0, c:3, w:sstep(1, 11, y) * .9, m:y > 2.7 && !ref ? M_TRIM : M_TRUNK,
+            q:ref ? [5, 50] : [g3Wrap(Math.abs(a) - 90) * DG * r, y]};
   });
   [0, 1].forEach(function(k){
     var s = k ? -1 : 1, U = k ? 13 : 10, L = U + 1, F = U + 2;
     surf(24, 9, true, function(u, v){
       var t = v < .9 ? -3 + 14.6 * v / .9 : 11.6 - (v - .9) * 12, a = u * 360 - 180;
-      var r = ring(a, prof([[-3, 3.6], [0, 5.0], [5, 5.45], [12, 5.75]], t, 1), prof([[-3, 3.4], [0, 4.6], [5, 5.0], [12, 5.45]], t, 1), 2);
+      var r = ring(a, prof([[-3, 3.6], [0, 5.0], [5, 5.45], [12, 5.75]], t, 1), prof([[-3, 3.4], [0, 4.6], [5, 5.0], [12, 5.45]], t, 1), 2) * LK.leg;
       r += Math.sin(a * DG * 5 + k * 2 + t * .35) * .16 * sstep(2, 11, t);         // складки книзу
-      if(v > .97) r -= .5;
-      return {p:[Math.cos(a * DG) * r, t, Math.sin(a * DG) * r], a:U, m:M_TRUNK, q:[g3Wrap(a - s * 90) * DG * r, 100 + t]};
+      if(v > .97) r -= .5; if(ref) r *= .86;
+      return {p:[Math.cos(a * DG) * r, t, Math.sin(a * DG) * r], a:U, m:M_TRUNK, q:ref ? [5, 50] : [g3Wrap(a - s * 90) * DG * r, 100 + t]};
     }, true);
     /* НОГА: бедро → голень */
     var LR = [[4, 4.8, 4.45], [9, 4.45, 4.1], [13, 3.8, 3.55], [16.5, 3.1, 3.0], [19, 2.9, 2.75], [21.5, 2.65, 2.6], [25, 2.8, 2.8],
               [29, 2.25, 2.3], [33, 1.65, 1.75], [37, 1.5, 1.7]];
     surf(20, 26, true, function(u, v){
-      var t = 4 + (mma ? 32.4 : 29) * v, a = u * 360 - 180, A = Math.abs(a);
-      var r = ring(a, prof(LR, t, 1), prof(LR, t, 2), 2);
+      var t = 4 + (mma || ref ? 32.4 : 29) * v, a = u * 360 - 180, A = Math.abs(a);
+      var lk = 1 + (LK.leg - 1) * (1 - .6 * sstep(27, 35, t)), r = ring(a, prof(LR, t, 1), prof(LR, t, 2), 2) * lk, r0_ = r;
       r += hump(a, s * 46, 24, t, 11.5, 3.6, .8) + hump(a, -s * 40, 18, t, 15.2, 1.7, .95) + hump(a, 0, 14, t, 12.5, 3, .5) + hump(a, s * 90, 12, t, 13, 3.5, -.35) + hump(A, 180, 40, t, 10, 4.5, .45);
       r += hump(a, 0, 26, t, 18.9, 1.15, .8) + hump(a, 0, 14, t, 22, 1, .3) + hump(A, 152, 20, t, 24.8, 2.4, 1.25) + hump(a, 0, 11, t, 27, 4, .22) +
            hump(A, 180, 10, t, 24, 4, -.3);
+      r = r0_ + (r - r0_) * LK.mus * lk; if(ref) r = Math.max(r, 2.7) + .55 + .5 * sstep(24, 34, t);
       return {p:[Math.cos(a * DG) * r, t, Math.sin(a * DG) * r], a:t < 19 ? U : L, c:t < 19 ? L : t < 28 ? U : F,
-              w:t < 19 ? sstep(16, 22, t) : t < 28 ? 1 - sstep(16, 22, t) : sstep(33, 36.6, t), m:M_SKIN, q:[0, 200 + t]};
+              w:t < 19 ? sstep(16, 22, t) : t < 28 ? 1 - sstep(16, 22, t) : sstep(33, 36.6, t), m:ref ? M_TRUNK : M_SKIN, q:ref ? [5, 50] : [0, 200 + t]};
     });
-    if(!mma) surf(20, 9, true, function(u, v){                                       // голенище
+    if(!mma && !ref) surf(20, 9, true, function(u, v){                               // голенище
       var t = 27.2 + 9.6 * v, a = u * 360 - 180;
-      var r = ring(a, prof(LR, t, 1), prof(LR, t, 2), 2) + .5 - (v === 0 ? .3 : 0) + hump(Math.abs(a), 152, 20, t, 27, 2, .5);
+      var r = ring(a, prof(LR, t, 1), prof(LR, t, 2), 2) * (1 + (LK.leg - 1) * .5) + .5 - (v === 0 ? .3 : 0) + hump(Math.abs(a), 152, 20, t, 27, 2, .5);
       return {p:[Math.cos(a * DG) * r, t, Math.sin(a * DG) * r], a:L, c:F, w:sstep(33.2, 36.8, t), m:M_BOOT, q:[a * DG * r, t - 27.2]};
     });
     /* СТОПА: сечения от пятки к носку, низ плоский */
@@ -5470,13 +5488,14 @@ function g3Model(mma){
     var AR = [[-2.7, .01], [-2.5, 1.2], [-1.6, 2.4], [0, 3.35], [2, 3.6], [3.6, 3.35], [5.6, 2.75], [8, 2.6], [11, 2.35], [13.5, 2.05], [15, 2.0],
               [16.5, 2.25], [18.5, 2.42], [21, 2.2], [24, 1.75], [27, 1.5], [29, 1.45]];
     surf(18, 28, true, function(u, v){
-      var t = -2.7 + 31.2 * v, a = u * 360 - 180, A = Math.abs(a), r = prof(AR, t, 1);
+      var t = -2.7 + 31.2 * v, a = u * 360 - 180, A = Math.abs(a), ak = 1 + (LK.arm - 1) * (1 - .55 * sstep(19, 28, t)), r = prof(AR, t, 1) * ak, r0_ = r;
       r += hump(a, 0, 36, t, 8.6, 2.3, 1.05) + hump(A, 180, 40, t, 7.2, 2.7, .95) + hump(A, 90, 17, t, 7, 1.7, -.5) + hump(a, s * 90, 40, t, 2.6, 2.4, .35);
       r += hump(a, s * 55, 34, t, 17.6, 2.3, .5) + hump(a, -s * 80, 30, t, 18.6, 2.4, .35) + hump(A, 180, 24, t, 15.1, 1, .5);
+      r = r0_ + (r - r0_) * LK.mus * ak; if(ref) r = r * .9 + .5;
       return {p:[Math.cos(a * DG) * r, t, Math.sin(a * DG) * r], a:t < UPARM ? U : L, c:t < UPARM ? L : U,
-              w:t < UPARM ? sstep(12.2, 17.8, t) : 1 - sstep(12.2, 17.8, t), m:M_SKIN, q:[0, 400 + t]};
+              w:t < UPARM ? sstep(12.2, 17.8, t) : 1 - sstep(12.2, 17.8, t), m:ref ? M_TRIM : M_SKIN, q:ref ? [5, 50] : [0, 400 + t]};
     });
-    var g = mma ? .78 : 1;
+    var g = ref ? .52 : mma ? .78 : 1;
     var GR = [[-7.6, 1.7], [-7.4, 2.5], [-4.6, 2.75], [-3.7, 2.5], [-2.5, 3.2], [-.6, 4.1], [1.3, 4.45], [2.9, 4.15], [4.1, 3.15], [4.85, 1.7], [5.1, .1]];
     surf(22, 18, true, function(u, v){
       var t = -7.6 + 12.7 * v, a = u * 360 - 180, r = prof(GR, t, 1);
@@ -5484,12 +5503,12 @@ function g3Model(mma){
         r *= 1 - .07 * Math.pow(Math.cos(a * DG), 2);
         r += hump(a, s * 90, 50, t, 1.6, 2, .28) + hump(a, -s * 95, 45, t, 1.9, .75, -.75) + hump(a, -s * 95, 40, t, -.4, 1, .25);   // тыльная подушка, складка ладони
       }
-      return {p:[Math.cos(a * DG) * r * g, REACH + t * g, Math.sin(a * DG) * r * g], a:H, m:t < -3.7 ? M_TAPE : M_GLOVE, q:[a * DG * r, t]};
+      return {p:[Math.cos(a * DG) * r * g, REACH + t * g, Math.sin(a * DG) * r * g], a:H, m:ref ? M_SKIN : t < -3.7 ? M_TAPE : M_GLOVE, q:ref ? [0, 430] : [a * DG * r, t]};
     });
     surf(12, 8, true, function(u, v){                                              // большой палец
       var e = (v - .5) * 180, a = u * 360, c = Math.cos(e * DG);
       return {p:[(3.35 + Math.cos(a * DG) * c * 1.45) * g, REACH + (.3 + Math.sin(e * DG) * 2.9) * g, (-s * 1.7 + Math.sin(a * DG) * c * 1.5) * g],
-              a:H, m:M_GLOVE, q:[0, 0]};
+              a:H, m:ref ? M_SKIN : M_GLOVE, q:[0, ref ? 430 : 0]};
     });
   });
 
@@ -5504,11 +5523,40 @@ function g3Model(mma){
     var az = azOf(u), el = elOf(v);
     return {p:at(az, el, headR(az, el)), a:2, w:jawW(az, el), m:M_SKIN, q:[0, 500]};
   });
-  surf(28, 18, true, function(u, v){                                               // причёска: линия роста по азимуту
-    var az = azOf(u), A = Math.abs(az), el = -30 + 119 * v;
-    var line = prof([[0, 41], [28, 40], [48, 35], [62, 20], [74, 1], [84, 4], [96, 15], [112, 2], [140, -16], [180, -20]], A, 1);
-    var h = -.5 + sstep(-5, 6, el - line) * (1.0 + .35 * sstep(25, 80, el) + .12 * Math.sin(az * .35) * Math.cos(el * .4));
-    return {p:at(az, el, headR(az, el, true) + h), a:2, m:M_HAIR, q:[az, el]};
+  /* Причёска: линия роста по азимуту и толщина по стилю. */
+  var HS = LK.hair, HL = [[0, 41], [28, 40], [48, 35], [62, 20], [74, 1], [84, 4], [96, 15], [112, 2], [140, -16], [180, -20]];
+  if(HS === 'back') HL = [[0, 47], [18, 48], [34, 55], [50, 47], [62, 24], [74, 1], [84, 4], [96, 15], [112, 2], [140, -16], [180, -22]];     // залысины
+  if(HS === 'flat' || HS === 'rows') HL = [[0, 43], [30, 42], [50, 38], [62, 24], [74, 9], [84, 9], [96, 18], [112, 10], [140, -4], [180, -8]];
+  if(HS !== 'bald') surf(HS === 'short' ? 28 : 40, HS === 'short' ? 18 : 26, true, function(u, v){
+    var az = azOf(u), A = Math.abs(az), el = -30 + 119 * v, line = prof(HL, A, 1), on = sstep(-5, 6, el - line), up = sstep(25, 80, el), h;
+    var lat = Math.cos(el * DG) * Math.sin(az * DG), fwd = Math.cos(el * DG) * Math.cos(az * DG);
+    if(HS === 'spike') h = on * (1.15 + 1.1 * up + (.35 + .75 * up) * Math.sin(az * DG * 9 + el * .06) * Math.sin(el * .21 + az * .05) + .9 * sstep(.2, .75, fwd) * up);
+    else if(HS === 'rows') h = on * (.55 + .42 * Math.cos(lat * 26) * sstep(-.95, -.4, fwd + el / 90) + .1 * Math.sin(el * .8));   // косички от лба к затылку
+    else if(HS === 'back') h = on * (.9 + .55 * up + .55 * sstep(.1, -.7, fwd) * sstep(-20, 10, el) + .14 * Math.sin(lat * 22));
+    else if(HS === 'flat') h = on * .75;
+    else h = on * (1.0 + .35 * up + .12 * Math.sin(az * .35) * Math.cos(el * .4));
+    var r = headR(az, el, true) - .5 + h;
+    if(HS === 'flat' && el > 22) r = lerp1(r, Math.min(headR(az, el, true) + .95, 6.35 / Math.sin(el * DG)), sstep(22, 40, el));      // площадка
+    return {p:at(az, el, r), a:2, m:M_HAIR, q:[HS === 'rows' ? lat * 40 : az, el]};
+  });
+  if(LK.band) surf(36, 6, true, function(u, v){                                     // повязка на лбу
+    var az = u * 360 - 180, el = 23 + 11 * v - 13 * sstep(60, 180, Math.abs(az)), e = Math.sin(v * Math.PI);
+    return {p:at(az, el, headR(az, el, true) + .15 + (.5 + .7 * sstep(60, 110, Math.abs(az)) * (HS === 'bald' ? 0 : 1)) * Math.pow(e, .4)), a:2, m:M_TRIM, q:[5, 50]};
+  });
+  /* Борода и усы: оболочка по челюсти, у рта вырез. Едет вместе с челюстью. */
+  if(LK.beard) surf(36, 16, false, function(u, v){
+    var bk = LK.beard, az = -96 + 192 * u, A = Math.abs(az), el = -6 - 70 * v, th = bk === 'full' ? .95 : bk === 'trim' ? .42 : .6, on;
+    th *= .5 + .5 * sstep(66, 30, A);
+    var mouth = sstep(20, 14, A) * sstep(-25.6, -28.2, el) * (1 - sstep(-36, -38.5, el)), nose = sstep(13, 8, A) * sstep(-24, -21.5, el);
+    var side = sstep(-12 - 12 * sstep(76, 40, A), -20 - 14 * sstep(76, 40, A), el) * (1 - sstep(88, 95, A)), chin = sstep(26, 17, A) * sstep(-34, -39, el), st = sstep(25, 18, A) * sstep(-20.5, -23, el) * (1 - sstep(-33, -37, el));
+    if(bk === 'full' || bk === 'trim') on = Math.max(side, chin, st) * (1 - mouth) * (1 - nose);
+    else if(bk === 'goat') on = Math.max(sstep(17, 11, A) * sstep(-34, -39, el), .8 * st * sstep(21, 15, A)) * (1 - mouth) * (1 - nose);
+    else { on = sstep(27, 20, A) * sstep(-20.5, -22.6, el) * (1 - sstep(-27 - 13 * sstep(15, 21, A), -29.5 - 13 * sstep(15, 21, A), el)) * (1 - nose); th = 1.15; }   // усы подковой
+    return {p:at(az, el, headR(az, el) - .32 + on * (th + .32 + (bk === 'full' ? .5 * sstep(-44, -60, el) : 0) + .09 * Math.sin(az * .9 + el))), a:2, w:jawW(az, el), m:M_HAIR, q:[az * 2, el]};
+  });
+  if(ref) [1, -1].forEach(function(s_){                                            // бабочка
+    surf(8, 6, true, function(u, v){ var a = u * 360, e = (v - .5) * 180, c = Math.cos(e * DG), t = .5 + .5 * Math.sin(e * DG);
+      return {p:[3.35 + Math.cos(a * DG) * c * .5, 25.3 + Math.sin(a * DG) * c * (.45 + .8 * t), s_ * (.2 + 2.3 * t)], a:1, m:M_BOOT, q:[5, 30]}; });
   });
   [1, -1].forEach(function(s){
     surf(12, 10, false, function(u, v){                                            // глаз: форму века рисует шейдер по (q0, q1)
@@ -5588,8 +5636,19 @@ var G3_SH =                                        // общая часть: к�
    против 44 с одним цветом). DMG — следы боя: у целого бойца их нет вовсе. */
 var G3_FS = 'precision highp float; precision highp int;\n' +
 'in float vC; in vec3 vP, vN, vL; in vec2 vQ; flat in int vM; flat in int vA; out vec4 o;\n' +
-'uniform vec3 pal[12]; uniform vec4 dm; uniform vec4 st; uniform vec4 lid; uniform vec4 fl; uniform vec3 eyeC; uniform float useSh;\n' + G3_SH +
+'uniform vec3 pal[12]; uniform vec4 dm; uniform vec4 st; uniform vec4 lid; uniform vec4 fl; uniform vec3 eyeC; uniform float useSh; uniform vec4 tt; uniform vec3 lk, la;\n' + G3_SH +
 'float seg(vec3 p, vec3 a, vec3 b){ vec3 d = b - a; return length(p - a - d*clamp(dot(p - a, d)/dot(d,d), 0., 1.)); }\n' +
+/* Татуировки живут на теле: p — место на кости (y вдоль, x вперёд, z вбок),
+   tt.x — рисунок. Спина и ближняя рука видны чаще всего — рисунки там. */
+'#if KIND == 0\nfloat ink(vec3 p){\n' +
+'  bool bd = vA < 2 || vA == 3, a0 = vA == 4 || vA == 5, a1 = vA == 7 || vA == 8; float a = atan(p.z, p.x), n = n3(p*1.7) - .5, k = 0.;\n' +
+'  if(tt.x < 1.5){ if(vA == 4 || vA == 7) k = max(smoothstep(.42,.30,abs(p.y - 8.2)), smoothstep(.75,.6,abs(p.y - 6.2))*step(0., sin(a*9.))); }\n' +             // обручи
+'  else if(tt.x < 2.5){ float w = sin(p.y*.95 + 2.1*sin(a*2. + p.y*.22)); k = smoothstep(.10,.32, w + n*.5);\n' +                                             // волны рукавом и на лопатку
+'    k *= a0 ? 1. : a1 ? step(vA == 7 ? 2. : 99., p.y) : bd ? step(p.x,.5)*smoothstep(1.2,2.,p.z + n*2.)*smoothstep(12.,14.,p.y + n*3.)*step(p.y,23.5) : 0.; }\n' +
+'  else if(tt.x < 3.5){ if(bd && p.x < 0.){ vec2 q = vec2(p.z, p.y - 16.5); float d = length(q), r = atan(q.y, q.x); k = max(smoothstep(.55,.40,abs(d - 2.6)), smoothstep(.1,.3, sin(r*10.) - (d - 3.6)*.36)*step(3.5,d)*step(d,6.2)); k = max(k, smoothstep(1.15,1.,d)); }\n' +
+'    if(vA == 5) k = smoothstep(.1,.25, sin(p.y*1.5))*step(p.y,7.5); }\n' +                                                                                       // солнце, полосы
+'  else if(bd && p.x < 0.){ vec2 q = vec2(p.z, p.y - 15.); float top = 1.1 + 3.2*abs(fract(q.x*.31 + .5) - .5)*2.; k = step(abs(q.x),4.9)*smoothstep(.15,0.,max(q.y - top, -1.9 - q.y))*(1. - smoothstep(.22,.12,abs(q.y + .75))); }\n' +       // корона
+'  return k*(.86 + n*.3); }\n#endif\n' +
 'void main(){\n' +
 '  vec3 Nf = normalize(cross(dFdx(vP), dFdy(vP))), Ns = normalize(vN);\n' +
 '  if(dot(Ns, Nf) < 0.) Ns = -Ns;\n' +
@@ -5604,6 +5663,8 @@ var G3_FS = 'precision highp float; precision highp int;\n' +
 '        col *= mix(vec3(1.), vec3(1.10,.84,.80), smoothstep(2.6,.4,length(p - vec3(5.8,-1.4,0.)))*.55 + smoothstep(2.2,.3,length(p - vec3(3.5,-.9,3.3)))*.35);\n' +
 '        float bd = smoothstep(-1.7,-3.,p.y)*smoothstep(-1.5,1.2,p.x)*st.z; col = mix(col, pal[7]*.9 + col*.25, bd*(.42 + .25*nf));\n' +
 '        if(vQ.x > .5) col *= vec3(1.02,.84,.80);\n' +
+'        if(tt.y > 0.){ float d = min(seg(p, vec3(4.0,3.9,2.5), vec3(3.9,1.9,2.9)), seg(p, vec3(4.0,-.9,3.2), vec3(3.3,-3.4,3.1))); d = min(d, seg(p, vec3(5.0,-1.0,-1.6), vec3(4.4,-1.6,-2.6)));\n' +
+'          col = mix(col, col*vec3(1.35,1.12,1.08) + .05, smoothstep(.26,.10,d)*tt.y); col *= 1. - .4*smoothstep(.12,.0,abs(d - .3))*tt.y; }\n' +
 '      }\n' +
 '#ifdef DMG\n      float A = dm.x, H = dm.y; {\n' +                                      // --- следы боя на лице
 '      float re = smoothstep(3.5, .7, length((p - vec3(3.5,-1.1,3.1))*vec3(.8,1.,.8)) + nz*1.3)*min(1., H*.42 + A*2.);\n' +
@@ -5635,7 +5696,7 @@ var G3_FS = 'precision highp float; precision highp int;\n' +
 '      float r = max(r1*smoothstep(.05,.45,dm.w), max(r2*smoothstep(.35,.9,dm.w), r3*smoothstep(.2,.7,dm.w)));\n' +
 '      col = mix(col, col*vec3(1.05,.38,.36), r*.8); col = mix(col, vec3(.15,.04,.085), smoothstep(.55,1.,r)*smoothstep(.45,1.,dm.w)*.6);\n' +
 '      if(dm.y >= 3. && p.x > 0.){ float dr = smoothstep(.30,.16,abs(p.z - 1.4 - .25*sin(p.y*1.1)))*step(16., p.y); col = mix(col, vec3(.21,.004,.01), dr*.85); } }\n#endif\n' +
-'    } else col *= vec3(1.) - vec3(0.,.10,.09)*smoothstep(.0,1.5,1.5 - abs(vQ.y - 415.2)) - vec3(0.,.10,.09)*smoothstep(.0,1.8,1.8 - abs(vQ.y - 218.8));\n#endif\n#if KIND == 1\n' +
+'    } else col *= vec3(1.) - vec3(0.,.10,.09)*smoothstep(.0,1.5,1.5 - abs(vQ.y - 415.2)) - vec3(0.,.10,.09)*smoothstep(.0,1.8,1.8 - abs(vQ.y - 218.8));\n    if(tt.x > .5) col = mix(col, vec3(.012,.026,.036) + col*.10, clamp(ink(vL),0.,1.)*.88);\n#endif\n#if KIND == 1\n' +
 '    if(vM == 10){ ks = .35; gl = 30.; if(vQ.y > .5) col = mix(col, vec3(.25,.012,.02), smoothstep(1.5,2.6,dm.y)*smoothstep(.9,.2,abs(vL.z - .8))); }\n#endif\n' +
 '    if(wet > .35 && vM == 0){ float dr = n3(vP*4.6 + vec3(0.,st.w*.0,0.)); ks += smoothstep(.80,.90,dr)*wet*1.6; }\n' +          // капли пота
 '  }\n#elif KIND == 2\n  if(vM == 1){\n' +                                               // ===== перчатка: кожа с блеском, шов
@@ -5674,7 +5735,7 @@ var G3_FS = 'precision highp float; precision highp int;\n' +
 '  if(useSh > .5){ vec3 Pq = vP + N*(.42 + .9*(1. - max(dot(N, vec3(.2182,.8001,.5588)), 0.))); s = (shAt(Pq, vec2(.0009,.0004)) + shAt(Pq, vec2(-.0004,.0009)) + shAt(Pq, vec2(-.0009,-.0004)) + shAt(Pq, vec2(.0004,-.0009)))*.25; }\n' +
 '  vec3 L = vec3(.2182,.8001,.5588); float nl = dot(N,L);\n' +
 '  float df = clamp((nl + wr)/(1. + wr), 0., 1.); df *= df*.55 + .45;\n' +
-'  vec3 key = vec3(1.0,.93,.82)*2.45, amb = mix(vec3(.20,.16,.14), vec3(.17,.22,.33), N.y*.5 + .5)*1.05;\n' +
+'  vec3 key = lk*2.45, amb = mix(vec3(.20,.16,.14), vec3(.17,.22,.33)*la, N.y*.5 + .5)*1.05;\n' +
 '  float fac = clamp(dot(N,V), 0., 1.), ao = .62 + .38*clamp(vP.y*.04 + .25 + N.y*.3, 0., 1.);\n' +
 '  vec3 c = col*(key*df*mix(.10, 1., s) + amb*ao + vec3(.40,.45,.56)*.26*fac);\n' +
 '  c += col*vec3(.95,.24,.13)*sss*smoothstep(-.35,.10,nl)*smoothstep(.55,.05,nl)*.24*mix(.4,1.,s);\n' +
@@ -5735,7 +5796,7 @@ function g3Init(){
   var VN = ['B', 'pr', 'el', 'mode', 'LP', 'dent', 'dentV', 'mim', 'sw'];
   var main = [0, 1, 2, 3].map(function(k){ return [0, 1].map(function(d){              // [вид][есть ли следы боя]
     return d && k > 1 ? null : g3Prog(gl, G3_VS, '#version 300 es\n#define KIND ' + k + (d ? '\n#define DMG' : '') + '\n' + G3_FS,
-                                      VN.concat(['pal', 'dm', 'st', 'lid', 'fl', 'eyeC', 'useSh', 'smap', 'nz3'])); }); });
+                                      VN.concat(['pal', 'dm', 'st', 'lid', 'fl', 'eyeC', 'useSh', 'tt', 'lk', 'la', 'smap', 'nz3'])); }); });
   var dep = g3Prog(gl, G3_VS, '#version 300 es\nprecision mediump float; void main(){}', VN);
   var flo = g3Prog(gl, G3_FLV, G3_FLF, ['pr', 'el', 'mx', 'LP', 'ft', 'useSh', 'smap']);
   var all = [dep, flo]; main.forEach(function(q){ if(!q[1]) q[1] = q[0]; else all.push(q[1]); all.push(q[0]); });
@@ -5763,7 +5824,7 @@ function g3Init(){
   c.addEventListener('webglcontextlost', function(ev){
     ev.preventDefault(); G3 = null; g3fail = true; r3d = false; paintR3D();
   });
-  G3 = {c:c, gl:gl, main:main, dep:dep, flo:flo, fb:fb, tx:tx, mapOk:mapOk, quad:qv, w:0, h:0, mesh:{},
+  G3 = {c:c, gl:gl, main:main, dep:dep, flo:flo, fb:fb, tx:tx, mapOk:mapOk, quad:qv, w:0, h:0, mesh:{}, ids:0,
         bm:new Float32Array(192), pal:new Float32Array(36), sw:new Float32Array(12)};
   return true;
 }
@@ -5775,7 +5836,7 @@ function g3Lin(h, k){                                          // #rrggbb или
 /* Палитра бойца — из SKIN, поэтому соперники карьеры и здесь отличаются. */
 function g3Pal(s){
   var sk = blend(s.skin, s.skinL, .16);
-  return [].concat(g3Lin(sk), g3Lin(s.body, .86), g3Lin('#e9edf4'), g3Lin(blend(s.trunk, s.body, .30)), g3Lin(blend(s.trunkL, '#ffffff', .25)),
+  return [].concat(g3Lin(sk), g3Lin(s.body, .86), g3Lin('#e9edf4'), g3Lin(s.tk || blend(s.trunk, s.body, .30)), g3Lin(blend(s.trunkL, '#ffffff', .25)),
                    g3Lin(blend(s.boot, s.body, .28)), g3Lin('#e9edf4'), g3Lin(blend(s.hair, '#1a1412', .5), 1.3), [0, 0, 0], g3Lin(blend(s.hair, '#1a1412', .5), .8), g3Lin(blend(s.skin, '#8f3a3a', .5)), [0, 0, 0]);
 }
 
@@ -5798,11 +5859,15 @@ function g3Face(b, now){
   return F0;
 }
 
+/* Своя модель у каждой внешности; строится один раз и живёт, пока боец в деле. */
+function g3MeshOf(i, key){
+  var L = lookOf(i), id = key + (L === LOOK0 ? '' : ':' + (L.id || (L.id = ++G3.ids)));
+  return G3.mesh[id] || (G3.mesh[id] = g3Mesh(G3.gl, g3Model(key === 'mma', L)));
+}
 function g3Draw(){
   if(!g3Init()) return false;
   var gl = G3.gl, i, now = performance.now(), mma = game === 'mma', key = mma ? 'mma' : 'box';
-  if(!G3.mesh[key]) G3.mesh[key] = g3Mesh(gl, g3Model(mma));
-  var mesh = G3.mesh[key];
+  var ms = [g3MeshOf(0, key), g3MeshOf(1, key)];
   /* Объёмный холст живёт не выше двух пикселей на точку: на третьей плотности
      глаз разницы не видит, а вклейка дорожает вдвое. */
   var gs = Math.min(1, (g3Lite ? 1.1 : 2) / Math.max(1, DPR));
@@ -5828,7 +5893,7 @@ function g3Draw(){
   var sh = G3_SHADOW && G3.mapOk && !g3Lite;
   function dirty(b){ var mk = b.marks; return mk && (mk.head > 0 || mk.heavy > 0 || mk.cut || mk.body > 0) ? 1 : 0; }
   function fighter(P, i, mode, list){
-    if(!list.length) return;
+    if(!list || !list.length) return;
     gl.useProgram(P.p);
     var b = B[i], U = P.U, q = bn[i], m = G3.bm, j, W = q.W, h3 = b.hit3, sq = b.sq3;
     for(j = 0; j < 16; j++){
@@ -5854,6 +5919,7 @@ function g3Draw(){
       gl.uniform4f(U.dm, A, mk.heavy || 0, mk.cut ? clamp((performance.now() - mk.cutT) / 2600, .02, 1) : -1, clamp(mk.body / 70, 0, 1.2));
       gl.uniform4f(U.st, wet, b.down ? .82 : 1, s.beard ? 1 : .28, 0);
       gl.uniform4f(U.lid, fc.lid * fc.bl * (1 - .72 * sstep(.45, 1.1, A)), fc.lid * fc.bl * (1 - .35 * sstep(.8, 1.3, A)), -.20, fc.jaw);
+      var lk_ = lookOf(b.i); gl.uniform4f(U.tt, lk_.ink, lk_.scar, 0, 0); gl.uniform3fv(U.lk, hall().lk); gl.uniform3fv(U.la, hall().la);
       gl.uniform3fv(U.eyeC, g3Lin(s.eye || '#3b2a1c', 1.3));
       var fh = B[0].hit3 && (!B[1].hit3 || B[0].hit3.t < B[1].hit3.t) ? B[0].hit3 : B[1].hit3, fw = fh && !RM ? fh.a * 1.3 * Math.exp(-fh.t / 42) : 0;
       gl.uniform4f(U.fl, fh ? fh.x - fh.dx * 3 : 0, fh ? fh.y + 2 : 0, fh ? fh.z + 7 : 0, fw > .02 ? fw : 0);
@@ -5862,7 +5928,7 @@ function g3Draw(){
     /* Левый боец — зеркало правого, а оси рук и ног отражаются ещё и по
        сгибу сустава: обход граней у каждой части свой. В карту теней пишутся
        ДАЛЬНИЕ грани — так на освещённой стороне нет полос самозатенения. */
-    gl.bindVertexArray(mesh.va);
+    gl.bindVertexArray(ms[i].va);
     list.forEach(function(t){ var s_ = q[G3B[t[0]]].s; gl.frontFace((s_ == null ? b.face : s_) > 0 === !mode ? gl.CCW : gl.CW); gl.drawElements(gl.TRIANGLES, t[2], gl.UNSIGNED_SHORT, t[1] * 2); });
   }
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.CULL_FACE);
@@ -5870,7 +5936,7 @@ function g3Draw(){
   if(sh){
     gl.bindFramebuffer(gl.FRAMEBUFFER, G3.fb); gl.viewport(0, 0, G3_MAP, G3_MAP); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
-    fighter(G3.dep, 0, 1, mesh.low); fighter(G3.dep, 1, 1, mesh.low);
+    fighter(G3.dep, 0, 1, ms[0].low); fighter(G3.dep, 1, 1, ms[1].low);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   gl.bindTexture(gl.TEXTURE_2D, G3.tx);
@@ -5883,7 +5949,7 @@ function g3Draw(){
     gl.uniform1f(fu.useSh, sh ? 1 : 0);
     gl.bindVertexArray(G3.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
   }
-  mesh.parts.forEach(function(list, kd){ for(i = 0; i < 2; i++) fighter(G3.main[kd][dirty(B[i])], i, 0, list); });
+  for(var kd = 0; kd < 4; kd++) for(i = 0; i < 2; i++) fighter(G3.main[kd][dirty(B[i])], i, 0, ms[i].parts[kd]);
   gl.bindVertexArray(null);
   return true;
 }
@@ -6123,70 +6189,150 @@ var drawOrder = [0, 1];
 
 /* задник ринга: канаты с провисом, угловые стойки, пятно софита на настиле.
    Канаты идут с параллаксом — на движении камеры видно глубину. */
-/* Зал. Всё, что не движется, — трибуны, фермы с прожекторами, табло —
-   рисуется ОДИН раз в свой канвас вполовину плотности: при показе он
-   растягивается, и мягкость сходит за глубину резкости. За кадр остаётся одна
-   вклейка, канаты и настил. */
-var hallC = null, HALL = {x:-290, y:-120, w:750, h:228, k:1.7};
-function hallMake(){
-  var c = document.createElement('canvas'), h = HALL, q = c.getContext('2d'), i, r = 7;
-  function rnd(){ r = (r * 16807) % 2147483647; return r / 2147483647; }          // свой счётчик: зал всегда один и тот же
-  c.width = h.w * h.k | 0; c.height = h.h * h.k | 0; q.scale(h.k, h.k); q.translate(-h.x, -h.y);
-  var g = q.createLinearGradient(0, h.y, 0, h.y + h.h);
-  g.addColorStop(0, '#05070d'); g.addColorStop(.40, '#0b1220'); g.addColorStop(.72, '#152036'); g.addColorStop(1, '#0c1322');
-  q.fillStyle = g; q.fillRect(h.x, h.y, h.w, h.h);
-  /* трибуны: ряды голов, ближние крупнее и светлее от ринга */
-  for(var row = 0; row < 9; row++){
-    var y = 2 + row * 9.6 + row * row * .28, sz = 2.5 + row * .30, lum = .066 + row * .017;
-    for(var x = h.x - 5; x < h.x + h.w; x += sz * 2.5){
-      var jx = x + (rnd() - .5) * sz * 1.4, jy = y + (rnd() - .5) * sz, m = lum * (.55 + rnd() * .8), t = rnd();
-      var cr = 60 + t * 60, cg = 74 + rnd() * 34, cb = 124 + rnd() * 44;
-      q.fillStyle = 'rgb(' + [cr * m * 3 | 0, cg * m * 3 | 0, cb * m * 3 | 0] + ')';
-      q.beginPath(); q.ellipse(jx, jy + sz * 1.9, sz * 1.35, sz * 1.5, 0, 0, 6.284); q.fill();
-      if(rnd() < .15){ q.strokeStyle = q.fillStyle; q.lineWidth = sz * .5; q.lineCap = 'round'; q.beginPath(); q.moveTo(jx + sz, jy + sz); q.lineTo(jx + sz * (1 + rnd()), jy - sz * 2.2); q.stroke(); }
-      q.fillStyle = 'rgb(' + [(150 + t * 40) * m * 2.2 | 0, 120 * m * 2.2 | 0, 112 * m * 2.2 | 0] + ')';
-      q.beginPath(); q.arc(jx, jy, sz * .78, 0, 6.284); q.fill();
-      if(rnd() < .022){ q.fillStyle = 'rgba(190,220,255,.75)'; q.fillRect(jx + sz, jy - sz * .4, .9, 1.4); }                    // экраны телефонов
-    }
-  }
-  /* световое табло по кругу */
-  g = q.createLinearGradient(h.x, 0, h.x + h.w, 0); g.addColorStop(0, '#0d2d66'); g.addColorStop(.44, '#12439b'); g.addColorStop(.56, '#9b1c2c'); g.addColorStop(1, '#5f0f1b');
+/* ЗАЛЫ. Всё, что не движется, рисуется ОДИН раз в свой канвас вполовину
+   плотности: при показе он растягивается, и мягкость сходит за глубину
+   резкости. Зрители — отдельными двумя слоями: они подпрыгивают вразнобой,
+   и на нокдаун трибуна встаёт. За кадр остаются три вклейки, канаты и настил.
+   У каждого соперника карьеры свой зал; обычный бой идёт на арене. */
+var HALL = {x:-290, y:-120, w:750, h:228, k:1.7}, hallC = {}, crowdE = 0, crowdT = 0;
+function lgr(q, y0, y1, st){ var g = q.createLinearGradient(0, y0, 0, y1); for(var i = 0; i < st.length; i += 2) g.addColorStop(st[i], st[i + 1]); return g; }
+function glow(q, x, y, r, c, a){ var g = q.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(' + c + ',' + a + ')'); g.addColorStop(1, 'rgba(' + c + ',0)'); q.fillStyle = g; q.fillRect(x - r, y - r, r * 2, r * 2); }
+function beam(q, lx, ly, tx, ty, w, c, a){
+  var g = q.createLinearGradient(lx, ly, tx, ty); g.addColorStop(0, 'rgba(' + c + ',' + a + ')'); g.addColorStop(.6, 'rgba(' + c + ',' + a * .25 + ')'); g.addColorStop(1, 'rgba(' + c + ',0)');
+  q.fillStyle = g; q.beginPath(); q.moveTo(lx - 1.5, ly); q.lineTo(lx + 1.5, ly); q.lineTo(tx + w, ty); q.lineTo(tx - w, ty); q.closePath(); q.fill();
+}
+function arenaBack(q, h, champ){
+  var i, x, g;
+  q.fillStyle = lgr(q, h.y, h.y + h.h, champ ? [0, '#0a0610', .4, '#170f22', .72, '#2a1c30', 1, '#140d1c'] : [0, '#05070d', .4, '#0b1220', .72, '#152036', 1, '#0c1322']); q.fillRect(h.x, h.y, h.w, h.h);
+  g = q.createLinearGradient(h.x, 0, h.x + h.w, 0);
+  if(champ){ g.addColorStop(0, '#5a4208'); g.addColorStop(.5, '#c9992a'); g.addColorStop(1, '#5a4208'); }
+  else { g.addColorStop(0, '#0d2d66'); g.addColorStop(.44, '#12439b'); g.addColorStop(.56, '#9b1c2c'); g.addColorStop(1, '#5f0f1b'); }
   q.fillStyle = g; q.fillRect(h.x, -17, h.w, 12); q.fillStyle = 'rgba(255,255,255,.16)'; q.fillRect(h.x, -17, h.w, .7); q.fillRect(h.x, -5.7, h.w, .7);
-  q.fillStyle = 'rgba(240,246,255,.62)'; q.font = '700 8.6px Oswald,sans-serif'; q.textBaseline = 'middle'; q.textAlign = 'center';
-  for(i = -4; i < 6; i++) q.fillText(i % 2 ? 'БОЙ ЗА ПОЯС' : 'К Л И Н Ч', STAGE_W / 2 + i * 82, -10.6);
-  /* ферма, прожекторы, лучи */
-  q.strokeStyle = '#1a2436'; q.lineWidth = 1.4;
+  q.fillStyle = champ ? 'rgba(30,18,4,.85)' : 'rgba(240,246,255,.62)'; q.font = '700 8.6px Oswald,sans-serif'; q.textBaseline = 'middle'; q.textAlign = 'center';
+  for(i = -4; i < 6; i++) q.fillText(i % 2 ? (champ ? 'БОЙ ЗА ТИТУЛ' : 'БОЙ ЗА ПОЯС') : 'К Л И Н Ч', STAGE_W / 2 + i * 82, -10.6);
+  if(champ) for(i = -3; i < 5; i++){                 // знамёна с короной
+    x = STAGE_W / 2 + (i - .5) * 62; q.fillStyle = lgr(q, -64, -22, [0, '#6d1220', 1, '#3a0811']); q.beginPath(); q.moveTo(x - 11, -64); q.lineTo(x + 11, -64); q.lineTo(x + 11, -28); q.lineTo(x, -21); q.lineTo(x - 11, -28); q.fill();
+    q.fillStyle = '#d8aa3c'; q.beginPath(); q.moveTo(x - 6, -38); q.lineTo(x - 7, -49); q.lineTo(x - 3, -44); q.lineTo(x, -51); q.lineTo(x + 3, -44); q.lineTo(x + 7, -49); q.lineTo(x + 6, -38); q.fill();
+  }
+  q.strokeStyle = champ ? '#3a2c1c' : '#1a2436'; q.lineWidth = 1.4;
   q.beginPath(); q.moveTo(h.x, -72); q.lineTo(h.x + h.w, -72); q.moveTo(h.x, -64); q.lineTo(h.x + h.w, -64); q.stroke(); q.lineWidth = .7;
   for(x = h.x; x < h.x + h.w; x += 8){ q.beginPath(); q.moveTo(x, -72); q.lineTo(x + 4, -64); q.lineTo(x + 8, -72); q.stroke(); }
   q.globalCompositeOperation = 'lighter';
-  [-62, -44, -26, 4, 22, 146, 164, 194, 212, 230].forEach(function(lx, n){
-    var tx = STAGE_W / 2 + (lx - STAGE_W / 2) * .34, lg = q.createLinearGradient(lx, -62, tx, 92);
-    lg.addColorStop(0, 'rgba(170,205,255,.20)'); lg.addColorStop(.6, 'rgba(150,185,255,.05)'); lg.addColorStop(1, 'rgba(150,185,255,0)');
-    q.fillStyle = lg; q.beginPath(); q.moveTo(lx - 1.5, -62); q.lineTo(lx + 1.5, -62); q.lineTo(tx + 26, 92); q.lineTo(tx - 26, 92); q.closePath(); q.fill();
-    var hg = q.createRadialGradient(lx, -62, 0, lx, -62, 11); hg.addColorStop(0, 'rgba(255,255,255,.95)'); hg.addColorStop(.16, 'rgba(205,226,255,.6)'); hg.addColorStop(1, 'rgba(150,190,255,0)');
-    q.fillStyle = hg; q.fillRect(lx - 11, -73, 22, 22);
-  });
+  (champ ? [-80, -62, -44, -26, -8, 10, 28, 140, 158, 176, 194, 212, 230, 248] : [-62, -44, -26, 4, 22, 146, 164, 194, 212, 230]).forEach(function(lx){
+    beam(q, lx, -62, STAGE_W / 2 + (lx - STAGE_W / 2) * .34, 92, 26, champ ? '255,214,150' : '170,205,255', .20); glow(q, lx, -62, 11, champ ? '255,236,200' : '205,226,255', .95); });
   q.globalCompositeOperation = 'source-over';
-  g = q.createLinearGradient(0, 56, 0, 92); g.addColorStop(0, 'rgba(5,8,15,0)'); g.addColorStop(1, 'rgba(5,8,15,.72)'); q.fillStyle = g; q.fillRect(h.x, 56, h.w, 54);
-  /* Мягкость трибун: копия ужимается впятеро и растягивается обратно. Дешевле
-     и надёжнее ctx.filter, которого в Safari нет до 16.4. */
-  var s1 = document.createElement('canvas'), sq = s1.getContext('2d'); s1.width = c.width / 5 | 0; s1.height = c.height / 5 | 0;
-  sq.imageSmoothingQuality = 'high'; sq.drawImage(c, 0, 0, s1.width, s1.height);
-  q.setTransform(1, 0, 0, 1, 0, 0); q.imageSmoothingQuality = 'high';
-  var y0 = (0 - h.y) * h.k | 0;                    // табло и прожекторы остаются резкими
-  q.globalAlpha = .82; q.drawImage(s1, 0, y0 / 5, s1.width, s1.height - y0 / 5, 0, y0, c.width, c.height - y0);
-  return c;
+}
+function brick(q, h, y0, y1, bw, bh, c){ q.strokeStyle = c; q.lineWidth = .5; q.beginPath(); for(var y = y0, r = 0; y < y1; y += bh, r++){ q.moveTo(h.x, y); q.lineTo(h.x + h.w, y); for(var x = h.x + (r % 2) * bw / 2; x < h.x + h.w; x += bw){ q.moveTo(x, y); q.lineTo(x, y + bh); } } q.stroke(); }
+/* rows — ряды зрителей: [сколько, верх, шаг, размер, яркость, густота]; lk/la —
+   свет на бойцах; mat — полотно; loud — насколько шумно. */
+var HALLS = {
+  arena:{rows:[9, 2, 9.6, 2.5, .066, 1], cl:[60, 74, 124], phones:1, lk:[1, .93, .82], la:[1, 1, 1], loud:1, fl:1, paint:function(q, h){ arenaBack(q, h); }},
+  gym:{name:'РАЙОННЫЙ СПОРТЗАЛ', rows:[2, 52, 13, 5.2, .20, .34], cl:[118, 96, 72], lk:[1.02, .95, .84], la:[1.25, 1.12, .9], loud:.35, fl:.1,
+    mat:['#4d4a3c', '#66614c', '#524d3c'], ropes:[['#8f8a7c', '#e6e0cc'], ['#8f8a7c', '#e6e0cc'], ['#8f8a7c', '#e6e0cc']], apron:'#2b2418', paint:function(q, h, rnd){
+      var i, x; q.fillStyle = lgr(q, h.y, 100, [0, '#1a1713', .45, '#38302a', .8, '#4b3f33', 1, '#33291f']); q.fillRect(h.x, h.y, h.w, h.h); brick(q, h, -80, 34, 13, 5.5, 'rgba(0,0,0,.20)');
+      q.fillStyle = '#2c4a46'; q.fillRect(h.x, 34, h.w, 60); q.fillStyle = 'rgba(255,255,255,.10)'; q.fillRect(h.x, 34, h.w, 1);
+      for(i = -4; i < 7; i++){ x = STAGE_W / 2 + (i - .5) * 58; q.fillStyle = '#15120f'; q.fillRect(x - 19, -58, 38, 34); q.fillStyle = lgr(q, -56, -26, [0, '#31476b', 1, '#c08a5c']); q.fillRect(x - 17, -56, 34, 30); q.fillStyle = '#15120f'; q.fillRect(x - .8, -56, 1.6, 30); q.fillRect(x - 17, -42, 34, 1.4); }
+      [[-52, '#6e1f1c'], [6, '#2a2a30'], [170, '#6e1f1c'], [228, '#3a2a1c']].forEach(function(b){ q.strokeStyle = '#0f0d0b'; q.lineWidth = .8; q.beginPath(); q.moveTo(b[0], -90); q.lineTo(b[0], -8); q.stroke(); var g = q.createLinearGradient(b[0] - 7, 0, b[0] + 7, 0); g.addColorStop(0, '#0d0b0a'); g.addColorStop(.4, b[1]); g.addColorStop(1, '#0d0b0a'); q.fillStyle = g; q.fillRect(b[0] - 7, -8, 14, 44); q.fillStyle = 'rgba(255,255,255,.18)'; q.fillRect(b[0] - 7, 0, 14, 1.4); });
+      [[62, 'БОКС', '#b8432e'], [112, 'НЕ СДАВАЙСЯ', '#2f5a8a'], [-18, 'ЗАЛ № 5', '#7a5a20']].forEach(function(p){ q.fillStyle = p[2]; q.fillRect(p[0] - 14, -14, 28, 36); q.fillStyle = 'rgba(255,240,214,.85)'; q.font = '700 ' + (p[1].length > 7 ? 4.2 : 7) + 'px Oswald,sans-serif'; q.textAlign = 'center'; q.fillText(p[1], p[0], 16); q.beginPath(); q.arc(p[0], -2, 6.5, 0, 6.284); q.fill(); });
+      q.globalCompositeOperation = 'lighter'; [-90, -10, 70, 150, 230].forEach(function(x){ q.fillStyle = 'rgba(255,250,232,.9)'; q.fillRect(x - 14, -74, 28, 2); glow(q, x, -73, 34, '255,236,196', .34); }); q.globalCompositeOperation = 'source-over'; }},
+  plant:{name:'ЗАВОДСКОЙ ЦЕХ', rows:[4, 34, 11.5, 4.1, .12, .75], cl:[130, 86, 52], hats:1, lk:[1.08, .88, .66], la:[1.35, .95, .7], loud:.6, fl:.15,
+    mat:['#4a3f38', '#665548', '#4d4038'], ropes:[['#a3521a', '#ffb066'], ['#6d6660', '#cfc6bc'], ['#a3521a', '#ffb066']], apron:'#2a1608', paint:function(q, h, rnd){
+      var i, x, y, j; q.fillStyle = lgr(q, h.y, 100, [0, '#0f0c0c', .5, '#2a1d17', .85, '#4a2f1c', 1, '#22150e']); q.fillRect(h.x, h.y, h.w, h.h);
+      for(i = -3; i < 5; i++){ x = STAGE_W / 2 + (i - .5) * 88; for(j = 0; j < 4; j++) for(y = 0; y < 5; y++){ q.fillStyle = 'rgba(' + (rnd() < .25 ? '255,178,92,.55' : '196,112,52,.30') + ')'; q.fillRect(x - 25 + j * 13, -66 + y * 13, 11, 11); } }
+      q.fillStyle = '#120d0b'; for(i = -3; i < 6; i++){ x = STAGE_W / 2 + (i - 1) * 88; q.fillRect(x - 5, -120, 10, 220); q.fillStyle = 'rgba(255,170,90,.10)'; q.fillRect(x - 5, -120, 1.4, 220); q.fillStyle = '#120d0b'; } q.fillRect(h.x, -84, h.w, 9);
+      q.strokeStyle = '#0a0706'; q.lineWidth = 1.6; [30, 136].forEach(function(x){ q.beginPath(); q.moveTo(x, -80); q.lineTo(x, -30); q.arc(x - 4, -25, 5, 0, 3.6); q.stroke(); });
+      q.fillStyle = '#c98a1c'; q.fillRect(h.x, 24, h.w, 5); q.fillStyle = '#120d0b'; for(x = h.x; x < h.x + h.w; x += 12){ q.beginPath(); q.moveTo(x, 29); q.lineTo(x + 5, 24); q.lineTo(x + 10, 24); q.lineTo(x + 5, 29); q.fill(); }
+      q.globalCompositeOperation = 'lighter'; glow(q, -70, 20, 90, '255,120,30', .5); glow(q, 250, 14, 80, '255,130,40', .42); [10, 84, 158].forEach(function(x){ beam(q, x, -74, x, 90, 34, '255,196,130', .22); glow(q, x, -74, 12, '255,220,170', .9); });
+      for(i = 0; i < 60; i++){ q.fillStyle = 'rgba(255,' + (150 + rnd() * 90 | 0) + ',70,.8)'; q.fillRect(-70 + (rnd() - .5) * 60, 10 - rnd() * 70, .8, .8); } q.globalCompositeOperation = 'source-over'; }},
+  pier:{name:'НОЧНОЙ ПРИЧАЛ', rows:[3, 48, 11.5, 4.3, .13, .7], cl:[62, 92, 124], phones:1, lk:[.90, .96, 1.02], la:[.8, 1.1, 1.45], loud:.65, fl:.4,
+    mat:['#33465c', '#48617a', '#364a60'], ropes:[['#0f7f88', '#7ff0ea'], ['#a9b3c4', '#ffffff'], ['#0f7f88', '#7ff0ea']], apron:'#06222b', paint:function(q, h, rnd){
+      var i, x, y; q.fillStyle = lgr(q, h.y, 100, [0, '#03050f', .45, '#0c1a38', .60, '#1d3557', .62, '#0a1a2c', 1, '#071019']); q.fillRect(h.x, h.y, h.w, h.h);
+      for(i = 0; i < 130; i++){ q.fillStyle = 'rgba(220,232,255,' + (.2 + rnd() * .6).toFixed(2) + ')'; q.fillRect(h.x + rnd() * h.w, -118 + rnd() * 100, .7, .7); }
+      glow(q, 128, -44, 46, '214,228,255', .30); q.fillStyle = '#e9eefc'; q.beginPath(); q.arc(128, -44, 10, 0, 6.284); q.fill(); q.fillStyle = 'rgba(150,165,200,.35)'; q.beginPath(); q.arc(125, -46, 2.6, 0, 6.284); q.arc(131, -41, 1.8, 0, 6.284); q.fill();
+      for(i = 0; i < 90; i++){ y = 21 + rnd() * 26; x = 128 + (rnd() - .5) * (10 + (y - 20) * 3.4); q.fillStyle = 'rgba(214,228,255,' + (.1 + rnd() * .35).toFixed(2) + ')'; q.fillRect(x, y, 3 + rnd() * 7, .6); }
+      q.fillStyle = '#060c18'; q.strokeStyle = '#060c18'; [[-60, 1], [14, -1], [216, 1]].forEach(function(c){ q.lineWidth = 2.4; q.beginPath(); q.moveTo(c[0] - 9, 21); q.lineTo(c[0], -50); q.lineTo(c[0] + 9, 21); q.moveTo(c[0], -50); q.lineTo(c[0] + 46 * c[1], -62); q.moveTo(c[0], -50); q.lineTo(c[0] - 20 * c[1], -44); q.stroke(); q.lineWidth = .7; q.beginPath(); q.moveTo(c[0] + 40 * c[1], -60); q.lineTo(c[0] + 40 * c[1], -22); q.stroke(); q.fillStyle = 'rgba(255,70,60,.9)'; q.fillRect(c[0] + 45 * c[1], -64, 1.6, 1.6); q.fillStyle = '#060c18'; });
+      ['#5a2a22', '#1f4a55', '#6a5320', '#2a3a58'].forEach(function(c, n){ [[-150, 24], [-118, 24], [-134, 11], [-86, 24], [246, 24], [278, 24], [262, 11], [310, 24]].forEach(function(b, m){ if(m % 4 !== n) return; q.fillStyle = c; q.fillRect(b[0], b[1], 31, 12.6); q.fillStyle = 'rgba(0,0,0,.25)'; for(x = b[0] + 2; x < b[0] + 30; x += 3) q.fillRect(x, b[1], 1, 12.6); }); });
+      q.globalCompositeOperation = 'lighter'; for(i = -4; i < 6; i++){ var x0 = STAGE_W / 2 + i * 64; q.strokeStyle = 'rgba(120,110,90,.5)'; q.lineWidth = .5; q.beginPath(); q.moveTo(x0, -34); q.quadraticCurveTo(x0 + 32, -14, x0 + 64, -34); q.stroke(); for(var e = 0; e < 8; e++){ var u = e / 8, yy = -34 + 40 * u * (1 - u); glow(q, x0 + 64 * u, yy + 1.6, 6, '255,206,120', .75); } }
+      [20, 148].forEach(function(x){ beam(q, x, -90, 84 + (x - 84) * .4, 92, 34, '190,220,255', .20); }); q.globalCompositeOperation = 'source-over'; }},
+  cellar:{name:'ПОДВАЛ', rows:[4, 30, 12.5, 4.9, .10, 1.05], cl:[104, 92, 78], lk:[1.04, .90, .70], la:[1, .9, .78], loud:.55, fl:.05,
+    mat:['#3a3835', '#545049', '#3c3935'], ropes:[['#5a5348', '#b8ab94'], ['#5a5348', '#b8ab94'], ['#5a5348', '#b8ab94']], apron:'#141210', paint:function(q, h, rnd){
+      var i, x; q.fillStyle = lgr(q, h.y, 100, [0, '#0b0b0c', .5, '#1c1b1a', .85, '#2d2a26', 1, '#141312']); q.fillRect(h.x, h.y, h.w, h.h); brick(q, h, -90, 96, 19, 9, 'rgba(0,0,0,.28)');
+      for(i = 0; i < 80; i++){ q.fillStyle = 'rgba(' + (rnd() < .5 ? '0,0,0' : '120,112,96') + ',' + (.04 + rnd() * .08).toFixed(3) + ')'; q.beginPath(); q.ellipse(h.x + rnd() * h.w, -90 + rnd() * 180, 6 + rnd() * 22, 4 + rnd() * 14, 0, 0, 6.284); q.fill(); }
+      q.save(); q.translate(84, 4); q.rotate(-.06); q.font = '700 30px Oswald,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineWidth = 2; q.strokeStyle = 'rgba(190,60,40,.55)'; q.strokeText('ГРАНИТ', 0, 0); q.fillStyle = 'rgba(214,190,150,.20)'; q.fillText('ГРАНИТ', 0, 0); q.restore();
+      [-112, -26, 194, 280].forEach(function(x){ var g = q.createLinearGradient(x - 12, 0, x + 12, 0); g.addColorStop(0, '#0c0c0c'); g.addColorStop(.35, '#3b3732'); g.addColorStop(1, '#0d0c0c'); q.fillStyle = g; q.fillRect(x - 12, -120, 24, 220); });
+      [[-58, '#3a2a1f'], [-50, '#26323a'], [-44, '#3a3a3a']].forEach(function(p, n){ q.fillStyle = p[1]; q.fillRect(h.x, p[0], h.w, 4.4 - n * .6); q.fillStyle = 'rgba(255,255,255,.12)'; q.fillRect(h.x, p[0] + .6, h.w, .7); });
+      q.globalCompositeOperation = 'lighter'; [2, 84, 166].forEach(function(x){ q.fillStyle = '#0a0a0a'; beam(q, x, -34, x, 96, 52, '255,205,130', .30); glow(q, x, -34, 16, '255,226,160', 1); }); glow(q, 84, 60, 120, '150,130,100', .10); q.globalCompositeOperation = 'source-over'; }},
+  title:{name:'БОЛЬШАЯ АРЕНА · БОЙ ЗА ТИТУЛ', rows:[10, -1, 9.2, 2.6, .078, 1.1], cl:[104, 78, 96], phones:2.4, lk:[1.06, .95, .78], la:[1.15, 1, 1], loud:1.25, fl:1.8,
+    mat:['#5a5144', '#7d6f58', '#5e5344'], ropes:[['#b8862a', '#ffe29a'], ['#a9b3c4', '#ffffff'], ['#b8862a', '#ffe29a']], apron:'#2a0a10', paint:function(q, h){ arenaBack(q, h, true); }}
+};
+var CAREER_HALL = ['gym', 'plant', 'pier', 'cellar', 'title'];
+function hallId(){ return careerOn && CAREER_HALL[careerFoe] || 'arena'; }
+function hall(){ return HALLS[hallId()]; }
+function hallMake(id){
+  var h = HALL, T = HALLS[id], r = 7, C = [0, 1, 2].map(function(){ var c = document.createElement('canvas'), q; c.width = h.w * h.k | 0; c.height = h.h * h.k | 0; q = c.getContext('2d'); q.scale(h.k, h.k); q.translate(-h.x, -h.y); return {c:c, q:q}; });
+  function rnd(){ r = (r * 16807) % 2147483647; return r / 2147483647; }          // свой счётчик: зал всегда один и тот же
+  var q = C[0].q, R = T.rows, cl = T.cl, x, row; T.paint(q, h, rnd);
+  /* трибуны: ряды голов, ближние крупнее и светлее от ринга; каждый третий — с поднятой рукой */
+  for(row = 0; row < R[0]; row++){
+    var y = R[1] + row * R[2] + row * row * .28, sz = R[3] + row * .30, lum = R[4] + row * .017;
+    for(x = h.x - 5; x < h.x + h.w; x += sz * 2.5){
+      if(rnd() > R[5]) continue;
+      var L = C[1 + (rnd() < .5 ? 1 : 0)].q, jx = x + (rnd() - .5) * sz * 1.4, jy = y + (rnd() - .5) * sz, m = lum * (.55 + rnd() * .8), t = rnd();
+      L.fillStyle = 'rgb(' + [cl[0] * (1 + t) * m * 3 | 0, cl[1] * (1 + .45 * rnd()) * m * 3 | 0, cl[2] * (1 + .35 * rnd()) * m * 3 | 0] + ')';
+      L.beginPath(); L.ellipse(jx, jy + sz * 1.9, sz * 1.35, sz * 1.5, 0, 0, 6.284); L.fill(); L.fillRect(jx - sz * 1.1, jy + sz * 2, sz * 2.2, sz * 3);
+      if(rnd() < .3){ L.strokeStyle = L.fillStyle; L.lineWidth = sz * .5; L.lineCap = 'round'; L.beginPath(); L.moveTo(jx + sz, jy + sz); L.lineTo(jx + sz * (1 + rnd()), jy - sz * 2.2); L.stroke(); }
+      L.fillStyle = 'rgb(' + [(150 + t * 40) * m * 2.2 | 0, 120 * m * 2.2 | 0, 112 * m * 2.2 | 0] + ')';
+      L.beginPath(); L.arc(jx, jy, sz * .78, 0, 6.284); L.fill();
+      if(T.hats && rnd() < .6){ L.fillStyle = rnd() < .7 ? 'rgb(' + [900 * m | 0, 560 * m | 0, 110 * m | 0] + ')' : 'rgb(' + [700 * m | 0, 680 * m | 0, 640 * m | 0] + ')'; L.beginPath(); L.arc(jx, jy - sz * .12, sz * .86, 3.14, 6.284); L.fill(); }
+      if(T.phones && rnd() < .022 * T.phones){ L.fillStyle = 'rgba(190,220,255,.75)'; L.fillRect(jx + sz, jy - sz * .4, .9, 1.4); }                    // экраны телефонов
+    }
+  }
+  var y0 = (0 - h.y) * h.k | 0, s1 = document.createElement('canvas'), sq = s1.getContext('2d');
+  s1.width = C[0].c.width / 5 | 0; s1.height = C[0].c.height / 5 | 0; sq.imageSmoothingQuality = 'high';
+  /* Мягкость: копия ужимается впятеро и растягивается обратно. Дешевле и
+     надёжнее ctx.filter, которого в Safari нет до 16.4. Верх — табло и
+     прожекторы — остаётся резким. Слою зрителей копия нужна целиком: резкий
+     оригинал под ней давал бы двойной контур. */
+  C.forEach(function(o, n){
+    if(n === 1){ s1.width = C[0].c.width / 2.4 | 0; s1.height = C[0].c.height / 2.4 | 0; sq.imageSmoothingQuality = 'high'; }      // люди — мягкие, но люди
+    sq.clearRect(0, 0, s1.width, s1.height); sq.drawImage(o.c, 0, 0, s1.width, s1.height);
+    o.q.setTransform(1, 0, 0, 1, 0, 0); o.q.imageSmoothingQuality = 'high';
+    if(n) { o.q.clearRect(0, 0, o.c.width, o.c.height); o.q.drawImage(s1, 0, 0, s1.width, s1.height, 0, 0, o.c.width, o.c.height); }
+    else { o.q.globalAlpha = id === 'arena' || id === 'title' ? .82 : .6; o.q.drawImage(s1, 0, y0 / 5, s1.width, s1.height - y0 / 5, 0, y0, o.c.width, o.c.height - y0); o.q.globalAlpha = 1; }
+  });
+  q = C[2].q; q.setTransform(h.k, 0, 0, h.k, -h.x * h.k, -h.y * h.k); q.globalCompositeOperation = 'source-atop'; q.fillStyle = lgr(q, 50, 92, [0, 'rgba(5,8,15,0)', 1, 'rgba(5,8,15,.72)']); q.fillRect(h.x, 50, h.w, 60);
+  q = C[1].q; q.setTransform(h.k, 0, 0, h.k, -h.x * h.k, -h.y * h.k); q.globalCompositeOperation = 'source-atop'; q.fillStyle = lgr(q, 50, 92, [0, 'rgba(5,8,15,0)', 1, 'rgba(5,8,15,.72)']); q.fillRect(h.x, 50, h.w, 60);
+  var all = document.createElement('canvas'), aq = all.getContext('2d'); all.width = C[0].c.width; all.height = C[0].c.height; aq.drawImage(C[1].c, 0, 0); aq.drawImage(C[2].c, 0, 0);
+  return [C[0].c, C[1].c, C[2].c, all];
+}
+/* Трибуна живёт: качается, а на удар и нокдаун вскакивает. */
+function crowdUp(v){ crowdE = Math.max(crowdE, v); }
+/* Равный бой заводит зал: оба потрёпаны, и разница мала. */
+function fightHeat(){
+  if(!F || !F[0] || (phase !== 'reveal' && phase !== 'choose' && phase !== 'replay' && phase !== 'pass')) return 0;
+  var a = F[0].hp, b = F[1].hp; return clamp(1 - Math.abs(a - b) / 34, 0, 1) * clamp((1.55 * MAX_HP - a - b) / (.9 * MAX_HP), 0, 1);
+}
+function crowdStep(ms){
+  crowdT += ms;
+  var up = B[0].win || B[1].win ? .85 : seq && seq.cnt ? .55 : B[0].down || B[1].down ? .7 : .22 * fightHeat();
+  crowdE = Math.max(crowdE * Math.exp(-ms / 750), up);
 }
 var camFl = [];                                     // вспышки на трибунах
 function drawArena(){
   var k = viewSc(), halfW = VW / (2 * k), halfH = VH / (2 * k), i, y;
   var left = viewCx() - halfW, top = viewCy() - halfH, vis = halfW * 2, bot = top + halfH * 2;
   cx.fillStyle = '#05070d'; cx.fillRect(left - 20, top - 30, vis + 40, halfH * 2 + 60);
-  if(!hallC && window.document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(function(){ hallC = null; });
-  if(!hallC) hallC = hallMake();
+  var hid = hallId(), HT = HALLS[hid], HC = hallC[hid];
+  if(!HC && window.document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(function(){ hallC = {}; });
+  if(!HC){ hallC = {}; HC = hallC[hid] = hallMake(hid); }           // держим один зал: прошлый больше не нужен
   var cm = cam ? cam.x : 0, BACK = FLOOR - 9.5;     // задний край настила: наклон камеры EL поднимает его на девять единиц
-  cx.drawImage(hallC, HALL.x + cm * .72, HALL.y, HALL.w, HALL.h);
-  if(!RM && (seq || phase === 'over' || phase === 'replay') && Math.random() < (seq && seq.hit ? .22 : .035))
+  cx.drawImage(HC[0], HALL.x + cm * .72, HALL.y, HALL.w, HALL.h);
+  var HY0 = 116 - (HT.rows[1] < 20 ? 0 : 14), ce = RM ? 0 : Math.min(1, crowdE);                 // зрители: два слоя вразнобой, только их полоса
+  (ce < .03 ? [3] : [1, 2]).forEach(function(n){          // спокойный зал — один слитый слой: вклейка дешевле вдвое
+    var up = ce * 4.6 * Math.abs(Math.sin(crowdT * (n === 1 ? .0083 : .0071) + n * 1.9)) + ce * 1.6 + (RM ? 0 : .35 * Math.sin(crowdT * .0016 + n * 2.4));
+    cx.drawImage(HC[n], 0, HY0 * HALL.k, HC[n].width, (212 - HY0) * HALL.k, HALL.x + cm * .72, HALL.y + HY0 - up, HALL.w, 212 - HY0);
+  });
+  if(!RM && (seq || phase === 'over' || phase === 'replay') && Math.random() < (seq && seq.hit ? .22 : .035) * HT.fl)
     camFl.push({x:left + Math.random() * vis, y:4 + Math.random() * 56, t:1});
   for(i = camFl.length - 1; i >= 0; i--){
     var q = camFl[i]; q.t -= .16; if(q.t <= 0){ camFl.splice(i, 1); continue; }
@@ -6198,7 +6344,7 @@ function drawArena(){
      не читались ни тень, ни постановка стопы. */
   var mid = (B[0].J.hip.x + B[1].J.hip.x) / 2, EDGE = FLOOR + 12;
   var fg = cx.createLinearGradient(0, BACK, 0, EDGE);
-  fg.addColorStop(0, '#414d62'); fg.addColorStop(.4, '#566379'); fg.addColorStop(1, '#465268');
+  var MC = HT.mat || ['#414d62', '#566379', '#465268']; fg.addColorStop(0, MC[0]); fg.addColorStop(.4, MC[1]); fg.addColorStop(1, MC[2]);
   cx.fillStyle = fg; cx.fillRect(left - 40, BACK, vis + 80, EDGE - BACK);
   cx.save(); cx.translate(mid, FLOOR); cx.scale(1, .17);
   var lp = cx.createRadialGradient(0, 0, 4, 0, 0, 98);
@@ -6209,14 +6355,14 @@ function drawArena(){
   cx.font = '700 40px Oswald,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = 'rgba(16,28,56,.42)'; cx.fillText('КЛИНЧ', 0, 0); cx.restore();
   cx.fillStyle = 'rgba(255,255,255,.16)'; cx.fillRect(left - 40, EDGE - .5, vis + 80, .5);
   if(bot > EDGE){                                                                 // юбка ринга
-    var ap = cx.createLinearGradient(0, EDGE, 0, EDGE + 26); ap.addColorStop(0, '#0f1a30'); ap.addColorStop(1, '#04060b');
+    var ap = cx.createLinearGradient(0, EDGE, 0, EDGE + 26); ap.addColorStop(0, HT.apron || '#0f1a30'); ap.addColorStop(1, '#04060b');
     cx.fillStyle = ap; cx.fillRect(left - 40, EDGE, vis + 80, bot - EDGE + 30);
     cx.fillStyle = '#c9a24a'; cx.globalAlpha = .55; cx.fillRect(left - 40, EDGE + 1.6, vis + 80, .5); cx.globalAlpha = 1;
   }
 
   /* КАНАТЫ И УГЛЫ: сдвигаются меньше бойцов — это и даёт глубину */
   cx.save(); cx.translate(cm * .5, 0);
-  var PL = -34, PR = STAGE_W + 34, ropes = [[37, '#b3202f', '#ff7a80'], [52, '#a9b3c4', '#ffffff'], [67, '#1f4fae', '#7fb0ff']];
+  var PL = -34, PR = STAGE_W + 34, ropes = [37, 52, 67].map(function(y, n){ var c = (HT.ropes || [['#b3202f', '#ff7a80'], ['#a9b3c4', '#ffffff'], ['#1f4fae', '#7fb0ff']])[n]; return [y, c[0], c[1]]; });
   for(i = 0; i < 3; i++){
     y = ropes[i][0]; cx.lineCap = 'butt';
     [[PL, PR, 2.2], [PL - 160, PL, 0], [PR, PR + 160, 0]].forEach(function(e){
@@ -6284,7 +6430,7 @@ function introCam(){
   if(n.kind !== 'gong') return {x:(B[0].J.hip.x + B[1].J.hip.x) / 2, y:46, z:1.22, k:90, c:19};
   if(n.s < 0 || n.s > 1) return null;
   var J = B[n.s].drawJ || B[n.s].J, e = (n.t - n.s * INTRO_A) / INTRO_A;
-  return {x:J.neck.x, y:J.neck.y + 9, z:Math.min(2.1, VW / SC / 46) * (1 + .07 * e), k:230, c:30};
+  return {x:J.neck.x, y:J.neck.y + 7.4, z:Math.min(2.1, VW / SC / 46) * (1 + .07 * e), k:230, c:30};
 }
 function drawIntro(){
   if(!intro) return;
@@ -6307,6 +6453,7 @@ function drawIntro(){
     cx.globalAlpha = Math.max(0, a); cx.translate(VW / 2, cy); var sc = RM ? 1 : 1 + .5 * Math.pow(1 - Math.min(1, u / 150), 2); cx.scale(sc, sc);
     cx.textAlign = 'center'; cx.font = '700 ' + sz + 'px ' + DISPF; var w = dec ? 'РЕШАЮЩИЙ РАЗМЕН' : fight ? 'БОЙ!' : 'РАУНД ' + n.rec.round;
     cx.lineWidth = 6; cx.strokeStyle = '#04060a'; cx.strokeText(w, 0, 0); cx.fillStyle = dec ? '#ff7a80' : '#ffe08a'; cx.fillText(w, 0, 0);
+    if(!dec && !fight && hall().name && n.rec.round < 2){ cx.font = '500 ' + Math.round(sz * .30) + 'px ' + DISPF; cx.lineWidth = 4; cx.strokeText(hall().name, 0, sz * .78); cx.fillStyle = '#fff'; cx.fillText(hall().name, 0, sz * .78); }
   }
   cx.restore();
 }
@@ -6374,6 +6521,7 @@ function frame(now){
   requestAnimationFrame(frame);
   var raw = lastT ? Math.min(64, now - lastT) : 16; lastT = now;
   if(paused) raw = 0;
+  crowdStep(raw);
   var ms = raw;
   if(freeze > 0){ freeze -= raw; ms = 0; }
   else if(slowT > 0){ slowT -= raw; ms = raw * 0.34; }
@@ -7705,6 +7853,7 @@ function crowdStart(){
   lfo.connect(lg); lg.connect(crowdGain.gain); lfo.start();
 }
 function crowdLevel(v){
+  v *= hall().loud * (1 + 1.3 * fightHeat());
   if(!crowdGain) return;
   var t = AC.currentTime;
   crowdGain.gain.cancelScheduledValues(t);
@@ -7712,6 +7861,7 @@ function crowdLevel(v){
   crowdGain.gain.linearRampToValueAtTime(v, t + .5);
 }
 function crowdCheer(power){
+  crowdUp(Math.min(1, .42 * power)); power *= hall().loud * (1 + .5 * fightHeat());
   if(!crowdGain) return;
   var t = AC.currentTime, base = crowdGain.gain.value;
   crowdGain.gain.cancelScheduledValues(t);
@@ -7939,31 +8089,32 @@ function setBotLevel(l){
 /* st.w — характер: прибавка к цене хода; st.pose — своя стойка между
    разменами (кисти от своего места, наклон, присед, живость ног); weak —
    слабое место, его открывает проигранный бой. */
+function mkLook(o){ for(var k in LOOK0) if(o[k] == null) o[k] = LOOK0[k]; return o; }
 var CAREER = [
   {n:'МАЛЫШ КИМ', ico:'⚡', lvl:'easy', say:'Мелкий и быстрый, без конца ныряет.',
    weak:'Ныряет при каждом случае. Апперкот ловит нырок: в полтора раза больнее.',
    st:{w:{slip:13, jabH:6, jabB:3, kickH:5, step:1, block:-10, bblock:-10, cross:-10, spinH:-4, spinB:-6, upH:-4, upB:-4, hookB:-3},
        pose:{h0:[4, 3], h1:[1, 2], lean:-.03, hip:0, bob:2.4}},
-   sk:{skin:'#d9b189', skinL:'#f2d6b6', hair:'#12100e', crop:0, trunk:'#3f1230', trunkL:'#ff9ad8'}},
+   sk:{beard:0, look:mkLook({chest:.83, waist:.86, neck:.80, arm:.73, leg:.76, mus:.8, head:1.05, jaw:-.45, chin:-.35, nose:-.35, cheek:.5, brow:-.5, hair:'spike', band:1}), skin:'#d9b189', skinL:'#f2d6b6', hair:'#12100e', crop:0, tk:'#6a2a94', trunk:'#3f1230', trunkL:'#ff9ad8'}},
   {n:'КУВАЛДА',  ico:'🔨', lvl:'easy', say:'Бьёт в голову и прёт вперёд, о защите не думает.',
    weak:'Почти всегда целит в голову. Ныряй или держи высокий блок и отвечай контратакой.',
    st:{w:{jabH:8, hookH:9, upH:3, cross:6, jabB:-9, upB:-9, hookB:-9, kickB:-9, kickH:-4, spinH:-8, spinB:-10, block:-13, bblock:-14, slip:-14, step:-15},
        pose:{h0:[3, 6], h1:[1, 7], lean:.12, hip:1, bob:1}},
-   sk:{skin:'#c08a63', skinL:'#e4b58c', hair:'#241309', crop:1, trunk:'#4a1010', trunkL:'#ff8a7a'}},
+   sk:{look:mkLook({chest:1.17, waist:1.38, neck:1.38, arm:1.28, leg:1.26, mus:.5, belly:2.2, head:1, jaw:.75, chin:.35, nose:.45, brow:.5, hair:'flat', beard:'stache', ink:1}), skin:'#c08a63', skinL:'#e4b58c', hair:'#241309', crop:1, tk:'#9c1f1a', trunk:'#4a1010', trunkL:'#ff8a7a'}},
   {n:'БАРРАКУДА', ico:'🦈', lvl:'mid', say:'Закрывается, ждёт ошибку и наказывает кроссом.',
    weak:'Живёт замахом на кросс. Прямой в голову по замаху бьёт вдвое.',
    st:{w:{cross:15, block:6, bblock:3, step:2, jabH:-4, jabB:-4, kickH:-6, kickB:-6, spinH:-9, spinB:-9, hookB:-4, upB:-4},
        pose:{h0:[0, 13], h1:[-1, -1], lean:-.10, hip:0, bob:.6}},
-   sk:{skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
+   sk:{look:mkLook({chest:.93, waist:.80, neck:.90, arm:.87, leg:.87, mus:1.6, head:.99, jaw:-.1, chin:.25, nose:.1, cheek:.9, brow:.3, hair:'rows', beard:'goat', ink:2}), skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, tk:'#0c5f66', trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
   {n:'ГРАНИТ',    ico:'🗿', lvl:'mid', say:'Держит удар, прячет голову и выматывает корпусом.',
    weak:'Голова в перчатках, корпус открыт. Бей в корпус и закрывай свой.',
    st:{chin:.25, w:{hookB:10, upB:8, kickB:6, jabB:6, block:9, bblock:-9, slip:-14, step:-6, jabH:-7, hookH:-7, upH:-7, kickH:-9, cross:-5, spinH:-9, spinB:-2},
        pose:{h0:[-3, -3], h1:[-1, -2], lean:.17, hip:3, bob:.5}},
-   sk:{skin:'#6f4526', skinL:'#a8703f', hair:'#0a0705', crop:1, trunk:'#2a2a2f', trunkL:'#b9bec8'}},
+   sk:{look:mkLook({chest:1.28, waist:1.04, neck:1.6, arm:1.46, leg:1.14, mus:1.15, belly:0, head:.95, jaw:.9, chin:.5, nose:.35, brow:1, hair:'bald', beard:'full', ink:3}), skin:'#6f4526', skinL:'#a8703f', hair:'#0a0705', crop:1, tk:'#33363f', trunk:'#2a2a2f', trunkL:'#b9bec8'}},
   {n:'КОВАЧ',     ico:'👑', lvl:'hard', say:'Чемпион. Запоминает твои ходы и готовит ответ.',
    weak:'Верит трём твоим последним ходам. Покажи удар в голову — он нырнёт под апперкот; покажи апперкот — закроется, и корпус открыт.',
    st:{temp:3, reads:3, ctr:24, w:{spinH:-14, spinB:-8, cross:-12}, pose:{h0:[5, -1], h1:[1, -1], lean:0, hip:-.6, bob:1.3}},
-   sk:{skin:'#c39a78', skinL:'#e8cbaa', hair:'#6e7280', crop:0, trunk:'#4a3c08', trunkL:'#ffd257'}}
+   sk:{look:mkLook({chest:1.07, waist:.98, neck:1.15, arm:1.09, leg:1.03, mus:1.3, head:1, jaw:.35, chin:.3, nose:.3, crook:1, cheek:.3, brow:.7, hair:'back', beard:'trim', ink:4, scar:1}), skin:'#c39a78', skinL:'#e8cbaa', hair:'#6e7280', crop:0, tk:'#121317', trunk:'#4a3c08', trunkL:'#ffd257'}}
 ];
 var CAREER_FLOOR = 45;              // ниже этого на следующий бой не выходят
 var careerOn = false, careerFoe = 0, careerScored = false;
