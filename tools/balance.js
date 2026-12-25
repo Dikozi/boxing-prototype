@@ -22,9 +22,11 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
       game='box'; mode='pvp'; pick=['wrestler','striker']; newFight(); rngS=fightSeed=seed;
       for(let r=1;r<=MAX_ROUNDS && !isOver();r++){
         round=r;
-        const mk=(k,st)=>F[k].pending || (ACT[st.id].level ? {id:st.id, lvl:st.lvl} : {id:st.id});
+        // поплывшему часть ударов недоступна: раунд он пережидает прямым
+        const mk=(k,st)=>F[k].pending || (legal(k).indexOf(st.id)<0 ? {id:'jab', lvl:st.lvl||'head'} : ACT[st.id].level ? {id:st.id, lvl:st.lvl} : {id:st.id});
         choices=[mk(0,a),mk(1,bq)]; resolveRound();
       }
+      if(F[0].ko !== F[1].ko) return F[1].ko ? 1 : 0;           // перелом кончает бой и при полном здоровье
       if(F[0].hp<=0 && F[1].hp<=0) return .5;
       if(F[1].hp<=0) return 1; if(F[0].hp<=0) return 0;
       return F[0].hp>F[1].hp ? 1 : (F[0].hp<F[1].hp ? 0 : .5);

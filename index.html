@@ -48,6 +48,10 @@ body{
 .bar{position:relative;height:11px;border-radius:6px;background:#04060a;border:1px solid #2c3547;overflow:hidden;margin-left:6px}
 .bar i{position:absolute;inset:0 auto 0 0;display:block;height:100%;width:0;transition:width .3s cubic-bezier(.3,0,.2,1),background .3s ease}
 .bar u{position:absolute;top:0;bottom:0;left:20%;width:2px;background:#ffffff4d}
+.inj{position:absolute;top:6px;right:7px;display:flex;gap:3px;font-size:11px;line-height:1}
+.inj b{display:block;padding:2px 3px;border-radius:5px;background:#5c1620;border:1px solid #a53343;font-weight:400}
+.injc{font-size:12px;line-height:1.45;color:#e8b9bf;padding:8px 11px;text-align:left}
+.inj b.new{animation:barFlash .9s ease-out}
 .bar.flash{animation:barFlash .45s ease-out}
 @keyframes barFlash{0%{box-shadow:inset 0 0 0 0 #fff0}25%{box-shadow:inset 0 0 12px 2px #ffffff9e}100%{box-shadow:inset 0 0 0 0 #fff0}}
 
@@ -106,7 +110,9 @@ body{
    занимают свою ширину, а точки центруются в том, что осталось. */
 #rtxt{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;
   gap:9px;flex-wrap:nowrap;overflow:hidden}
-#rtxt span{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--line)}
+#rtxt em{flex:0 0 auto;font-style:normal;white-space:nowrap;margin-right:3px}
+#rtxt:has(em){gap:4px}
+#rtxt span{flex:0 1 6px;min-width:3px;height:6px;border-radius:50%;background:var(--line)}
 #rtxt span.on{background:var(--gold)}
 #rtxt span.now{background:var(--gold);box-shadow:0 0 0 3px #ffc44d2e}
 #rbtn{flex:0 0 auto;margin-right:7px;display:flex;gap:4px}
@@ -236,6 +242,7 @@ details .body b{color:var(--txt)} details .body .k{color:var(--gold);font-weight
   #rbar{padding:3px 0 4px;font-size:11px;gap:7px}
   #rbtn{margin-right:4px;gap:3px} #rbtn button{font-size:12px;padding:4px 5px}
   #rtxt{gap:4px} #rtxt span{width:5px;height:5px}
+  .inj{right:4px;gap:2px;font-size:10px} .inj b{padding:2px 1px}
   #rtxt span.now{box-shadow:0 0 0 2px #ffc44d2e}
   #ring{height:clamp(60px,9.5vh,110px)}
   #log{height:13vh;min-height:54px}
@@ -356,14 +363,14 @@ details .body b{color:var(--txt)} details .body .k{color:var(--gold);font-weight
 
 <div id="hud">
   <div class="corner b">
-    <div class="cname" id="cn0">СИНИЙ УГОЛ</div>
+    <div class="cname" id="cn0">СИНИЙ УГОЛ</div><div class="inj" id="inj0"></div>
     <div class="lab"><span>ЗДОРОВЬЕ</span><b id="hp0v">100</b></div>
     <div class="bar"><i id="hp0"></i></div>
     <div class="lab"><span>ВЫНОСЛИВОСТЬ</span><b id="fa0v">100</b></div>
     <div class="bar"><i id="fa0"></i><u></u></div>
   </div>
   <div class="corner r">
-    <div class="cname" id="cn1">КРАСНЫЙ УГОЛ</div>
+    <div class="cname" id="cn1">КРАСНЫЙ УГОЛ</div><div class="inj" id="inj1"></div>
     <div class="lab"><span>ЗДОРОВЬЕ</span><b id="hp1v">100</b></div>
     <div class="bar"><i id="hp1"></i></div>
     <div class="lab"><span>ВЫНОСЛИВОСТЬ</span><b id="fa1v">100</b></div>
@@ -448,20 +455,24 @@ var LIVER_CHANCE = 0.2; // шанс, что удар по корпусу при�
       голову пробивал нырок) — пользователь попросил физичную логику. Кросс
       остался исключением: объявленный удар не уходит ни шагом, ни нырком. */
 var BLOCK_STOPS_HEAD_UPPERCUT = true;
-var SLIP_UNDER = 1.4;   // апперкот в корпус 23 → 32, нога 21 → 29, вертушка 42 → 59: как в голову
+var SLIP_UNDER = 1.4;   // нога в корпус 23 → 32, вертушка 42 → 59
+/* Апперкот идёт снизу вверх, а присевший едет вниз ему навстречу: ловит и в
+   голову (32 → 48), и в корпус (23 → 35). Раньше голова уходила и от него, и
+   присесть под апперкот было бесплатно. */
+var UPPER_SLIP = 1.5;
 var CROSS_BLOCK_MULT = 0.5;
 
 var ACT = {
-  jab:      {id:'jab',      kind:'attack', name:'Прямой',       em:'👊', dmg:20, st:14,  level:true,  hint:'сквозь блок · 20/13'},
-  uppercut: {id:'uppercut', kind:'attack', name:'Апперкот',     em:'🥊', dmg:32, st:26,  level:true,  hint:'в корпус ловит нырок · 32/23'},
+  jab:      {id:'jab',      kind:'attack', name:'Прямой',       em:'👊', dmg:20, st:14,  level:true,  hint:'сквозь блок · 20/14'},
+  uppercut: {id:'uppercut', kind:'attack', name:'Апперкот',     em:'🥊', dmg:32, st:26,  level:true,  hint:'ловит нырок ×1.5 · 32/23'},
   hook:     {id:'hook',     kind:'attack', name:'Хук',          em:'🤜', dmg:26, st:18,  level:true,  hint:'огибает блок · 26/19'},
-  kick:     {id:'kick',     kind:'attack', name:'Удар ногой',   em:'🦵', dmg:32, st:30,  level:true,  hint:'ломает блок · 32/21'},
+  kick:     {id:'kick',     kind:'attack', name:'Удар ногой',   em:'🦵', dmg:32, st:30,  level:true,  hint:'в блок — ушиб голени · 32/23'},
   spin:     {id:'spin',     kind:'attack', name:'С разворота',   em:'🌪️', dmg:58, st:30,  level:true,  hint:'замах на раунд · 58/42'},
   spinLand: {id:'spinLand', kind:'attack', name:'С разворота',   em:'🌪️', dmg:58, st:10,  level:true,  hint:''},
   cross:    {id:'cross',    kind:'attack', name:'Кросс',        em:'💥', dmg:50, st:32,  level:false, hint:'замах на раунд · 50'},
   block:    {id:'block',    kind:'defense',name:'Высокий блок', em:'🛡️', dmg:0,  st:6,   level:false, hint:'закрывает голову'},
   bblock:   {id:'bblock',   kind:'defense',name:'Блок корпуса', em:'🧱', dmg:0,  st:5,   level:false, hint:'корпус и печень'},
-  slip:     {id:'slip',     kind:'defense',name:'Нырок',        em:'🌀', dmg:0,  st:8,   level:false, hint:'уводит голову, корпус открыт'},
+  slip:     {id:'slip',     kind:'defense',name:'Нырок',        em:'🌀', dmg:0,  st:8,   level:false, hint:'уводит голову, но не от апперкота'},
   step:     {id:'step',     kind:'defense',name:'Шаг назад',    em:'👣', dmg:0,  st:-10, level:false, hint:'уход + отдых'},
   crossLand:{id:'crossLand',kind:'attack', name:'Кросс',        em:'💥', dmg:50, st:6,   level:false, hint:''}
 };
@@ -563,6 +574,84 @@ var ROCK_TAKE = 1.45;   // поплывший получает больше
 var ROCK_DEAL = 0.80;   // и бьёт слабее
 var CTRL_REST = 6;                  // контроль/блок сверх обычного отдыха
 
+/* --- ТРАВМЫ И СОТРЯСЕНИЕ --------------------------------------------------
+   Бой оставляет следы, которые меняют его ход. Травму даёт свой неудачный
+   удар (нога или тяжёлый кулак в блок), столкновение одинаковых ударов ногой
+   и накопленное пропущенное. Всё решается здесь, в правилах, и оседает в
+   записи раунда: повтор и код боя показывают ровно те же травмы.
+   Частоты сторожит tools/injury.js. */
+var CLASH_MULT = .5;     // голень в голень: до цели доходит половина
+var CLASH_BREAK = .40;   // и в двух случаях из пяти у одного из двоих перелом
+var SHIN_BREAK = .40, SHIN_FRESH = .06;    // нога в блок: ушибленная ломается часто, здоровая — изредка
+var SHIN_MUL = .75;      // ушибленная голень: удары ногой слабее
+var HAND_P = .5;         // тяжёлый кулак в блок или в темя — разбитая кисть
+var HAND_MUL = .6;       // этой рукой до конца боя
+var RIBS_AT = 45, RIBS_ST = 6;     // столько пропустил в корпус — рёбра: каждая атака дороже
+var EYE_AT = 75, EYE_MISS = .25;   // столько в голову — глаз заплыл: каждую четвёртую защиту не успевает
+/* Сотрясение в боксе. Порог падает от накопленного: свежего качает только
+   чистый кросс, вертушка или пойманный апперкот, избитого — любой тяжёлый. */
+var DAZE_AT = 48, DAZE_K = .3, DAZE_MIN = 26, DAZE_TAKE = 1.25, DAZE_DEAL = .8;
+var DAZE_OFF = {kick:1, spin:1, cross:1, slip:1};          // ноги не держат: ни удара ногой, ни замаха, ни нырка
+function injNew(){ return {shin:false, hand:[false, false], ribs:false, eye:false, head:0, body:0}; }
+function injCopy(q){ return {shin:q.shin, hand:[q.hand[0], q.hand[1]], ribs:q.ribs, eye:q.eye, head:q.head, body:q.body}; }
+function fistOf(id){ return id === 'jab' || id === 'hook' || id === 'uppercut' || id === 'crossLand' ? leadOf(id) : -1; }
+function legHit(id){ return id === 'kick' || id === 'spinLand'; }
+/* Во сколько раз слабее бьёт травмированный. */
+function injMul(i, c){
+  var J = F[i].inj, k = fistOf(c.id);
+  return (legHit(c.id) && J.shin ? SHIN_MUL : 1) * (k >= 0 && J.hand[k] ? HAND_MUL : 1);
+}
+/* Удар пришёл в правильно поставленный блок. */
+function shutBy(c, q){
+  if(!c || !q) return false;
+  return q.id === 'block' && (c.lvl || 'head') === 'head' || q.id === 'bblock' && c.lvl === 'body';
+}
+/* Заплывший глаз: защита, которая спасла бы, иногда не успевает. */
+function blindTo(i, r){
+  var d = choices[i] && choices[i].id;
+  if(!r || r.mult >= 1 || r.clash || !F[i].inj.eye) return r;
+  if(d !== 'block' && d !== 'bblock' && d !== 'slip' && d !== 'step') return r;
+  return rng() < EYE_MISS ? {mult:1, blind:true, why:'заплывший глаз — удара не увидел'} : r;
+}
+/* Травмы раунда. Урон уже применён. Возвращает новые травмы, перелом и кого
+   качнуло; сами травмы кладёт в F[i].inj. */
+function wounds(out){
+  var L = [], broke = null, dz = [false, false], alive = F[0].hp > 0 && F[1].hp > 0, i, k;
+  if(out[0].clash && out[1].clash){
+    if(alive && rng() < CLASH_BREAK){
+      var w0 = F[0].inj.shin ? 3 : 1, w1 = F[1].inj.shin ? 3 : 1;      // уже ушибленная ломается первой
+      broke = {i:rng() < w0 / (w0 + w1) ? 0 : 1, limb:'leg', k:1, why:'clash'};
+    }
+    for(i = 0; i < 2; i++) if(!(broke && broke.i === i) && !F[i].inj.shin){ F[i].inj.shin = true; L.push({i:i, k:'shin'}); }
+    return {list:L, broke:broke, daze:dz};
+  }
+  for(i = 0; i < 2; i++){
+    var c = choices[i], o = out[i], q = choices[1 - i], J = F[i].inj;
+    if(o.type !== 'atk' || o.blind) continue;
+    var shut = shutBy(c, q);
+    if(legHit(c.id) && shut){
+      if(alive && !broke && rng() < (J.shin ? SHIN_BREAK : SHIN_FRESH)) broke = {i:i, limb:'leg', k:1, why:'block'};
+      else if(!J.shin){ J.shin = true; L.push({i:i, k:'shin'}); }
+    }
+    k = fistOf(c.id);
+    if(k >= 0 && c.id !== 'jab' && !J.hand[k] && (shut || c.id === 'crossLand' && q.id === 'slip') && rng() < HAND_P){
+      J.hand[k] = true; L.push({i:i, k:'hand', n:k}); }
+  }
+  for(i = 0; i < 2; i++){
+    var a = out[1 - i], V = F[i].inj;
+    if(a.type !== 'atk' || !(a.dmg > 0)) continue;
+    if(isBody(choices[1 - i])){
+      V.body += a.dmg;
+      if(F[i].hp > 0 && !V.ribs && V.body >= RIBS_AT){ V.ribs = true; L.push({i:i, k:'ribs'}); }
+    } else {
+      dz[i] = F[i].hp > 0 && a.dmg >= Math.max(DAZE_MIN, DAZE_AT - DAZE_K * V.head);
+      V.head += a.dmg;
+      if(F[i].hp > 0 && !V.eye && V.head >= EYE_AT){ V.eye = true; L.push({i:i, k:'eye'}); }
+    }
+  }
+  return {list:L, broke:broke, daze:dz};
+}
+
 /* --- действия ММА. Кладутся в общий ACT, доступность решает legal(). ------
    raw:true — урон уже окончательный (уровень зашит в приём, BODY_DMG не
    применяется повторно). ground:true — действие партера: дорожает и дешевеет
@@ -623,9 +712,9 @@ for(var _mk in MMA_ACT) if(MMA_ACT.hasOwnProperty(_mk)) ACT[_mk] = MMA_ACT[_mk];
    при такой двойной записи неизбежно бы разъехалось. */
 var KLINCH_SET = ['jab','uppercut','hook','kick','spin','cross','block','bblock','slip','step'];
 function legal(i){
-  if(game !== 'mma') return KLINCH_SET.slice();
   var g = GR, top = (g.top === i), L;
-  if(g.sub) L = (g.sub.by === i) ? ['cinch','release'] : ['endure','escape'];
+  if(game !== 'mma') L = KLINCH_SET.slice();
+  else if(g.sub) L = (g.sub.by === i) ? ['cinch','release'] : ['endure','escape'];
   else if(g.pos === 'stand')
     L = ['jab','uppercut','hook','kick','spin','cross','shoot','clinchIn','block','bblock','slip','step','sprawl'];
   else if(g.pos === 'clinch') L = ['cpunch','cknee','throw','frame','breakout'];
@@ -640,6 +729,7 @@ function legal(i){
   /* Печень: дыхание перехватило — раунд нельзя защищаться, только терпеть
      или лезть вперёд. Работает и в стойке, и в партере. */
   if(F[i].winded) L = L.filter(function(id){ return ACT[id].kind !== 'defense' || id === 'endure' || id === 'slip'; });
+  if(F[i].rocked) L = L.filter(function(id){ return !DAZE_OFF[id]; });      // сотрясение: ноги не держат
   if(!L.length) L = ['endure'];
   return L;
 }
@@ -656,7 +746,7 @@ function newFight(){
     {i:0, name:'СИНИЙ', cls:'b', ico:'🔵', hp:MAX_HP, st:MAX_ST, pending:null, winded:false, rocked:false, ko:false, tap:false},
     {i:1, name:(mode === 'cpu' ? 'CPU' : 'КРАСНЫЙ'), cls:'r', ico:'🔴', hp:MAX_HP, st:MAX_ST, pending:null, winded:false, rocked:false, ko:false, tap:false}
   ];
-  for(var q = 0; q < 2; q++){ F[q].S = archOf(pick[q]); F[q].arch = F[q].S; F[q].broke = null; }
+  for(var q = 0; q < 2; q++){ F[q].S = archOf(pick[q]); F[q].arch = F[q].S; F[q].broke = null; F[q].inj = injNew(); }
   GR = newGrapple(); setRP('stand', -1);
   round = 1; choices = [null,null]; pendLevel = null; lastRec = null; revealDone = false;
   bouts = []; eyesDone = false; botLastKey = null;
@@ -667,7 +757,7 @@ function newFight(){
   document.getElementById('log').innerHTML = '<div class="empty">Бой ещё не начался.' +
     (mode === 'cpu' ? ' Соперник — CPU, уровень ' + LVL_NAME[botLevel].toLowerCase() + '.' : '') + '</div>';
 }
-function syncDisp(){ for(var i=0;i<2;i++){ disp[i].hp = F[i].hp; disp[i].st = F[i].st; } }
+function syncDisp(){ for(var i=0;i<2;i++){ disp[i].hp = F[i].hp; disp[i].st = F[i].st; disp[i].inj = F[i].inj; } }
 
 function resolve(atk, def){
   var d = def ? def.id : null;
@@ -679,6 +769,8 @@ function resolve(atk, def){
     return {mult:1, why:'кросс дошёл без помех'};
   }
   if(atk.id === 'cross' || atk.id === 'spin') return null;
+  if(legHit(atk.id) && d === atk.id && (atk.lvl || 'head') === (def.lvl || 'head'))
+    return {mult:CLASH_MULT, clash:true, why:'голень в голень — удары столкнулись'};
   /* Вертушка объявлена за раунд, но КУДА она пойдёт — соперник не знает.
      У каждого уровня ровно один жёсткий ответ: под голову ныряют,
      корпус закрывают блоком корпуса. Шаг назад её только смягчает:
@@ -739,10 +831,10 @@ function resolve(atk, def){
       if(d === 'block') return BLOCK_STOPS_HEAD_UPPERCUT
         ? {mult:0, why:'высокий блок погасил апперкот в голову'}
         : {mult:1, why:'апперкот прошёл под блоком'};
-      if(d === 'slip')  return {mult:0, why:'нырок увёл голову из-под апперкота'};
+      if(d === 'slip')  return {mult:UPPER_SLIP, why:'присел прямо навстречу апперкоту — в полтора раза больнее'};
       return {mult:1, why:'соперник не защищался'};
     }
-    if(d === 'slip')  return {mult:SLIP_UNDER, why:'нырок опустил корпус прямо под апперкот'};
+    if(d === 'slip')  return {mult:UPPER_SLIP, why:'присел корпусом на апперкот — в полтора раза больнее'};
     if(d === 'bblock') return {mult:0, why:'блок корпуса принял апперкот'};
     if(d === 'block') return {mult:1, why:'высокий блок держал голову — корпус открыт'};
     return {mult:1, why:'соперник не защищался'};
@@ -772,21 +864,22 @@ function rng(){
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-/* Код боя: KL1.<k|m><c|p>.<архетип0>.<архетип1>.<зерно36>.<ходы>; ход —
+/* Код боя: KL2.<k|m><c|p>.<архетип0>.<архетип1>.<зерно36>.<ходы>; ход —
    индекс действия в CODE_IDS двумя знаками base36 и уровень h/b/-.
    Список — литерал, чтобы новые действия не сдвигали старые коды. */
 var CODE_IDS = ['jab', 'uppercut', 'kick', 'spin', 'spinLand', 'cross', 'block', 'bblock', 'slip', 'step', 'crossLand', 'shoot', 'clinchIn', 'sprawl', 'cpunch', 'cknee', 'throw', 'frame', 'breakout', 'gpunch', 'gbody', 'pass', 'kimura', 'leglock', 'hold', 'sweep', 'standup', 'gblock', 'tri', 'upkick', 'elbow', 'sbody', 'tomount', 'takeback', 'armbar', 'reguard', 'pound', 'bridge', 'toguard', 'rnc', 'bpunch', 'hooks', 'shed', 'neckdef', 'spinout', 'cinch', 'release', 'endure', 'escape', 'hook'];
 var sharedCode = (function(){ var m = /^#f=(.+)$/.exec(location.hash || ''); try { return m ? decodeURIComponent(m[1]) : null; } catch(e){ return null; } })();
+var oldCode = false;                 // прислали бой, записанный до травм: по новым правилам он пошёл бы иначе
 function codeOf(){
   var rounds = bouts.map(function(r){ return r.choices.map(function(c){
     var k = CODE_IDS.indexOf(c.id);
     return (k < 36 ? '0' : '') + k.toString(36) + (c.lvl === 'head' ? 'h' : (c.lvl === 'body' ? 'b' : '-'));
   }).join(''); }).join('');
-  return 'KL1.' + (game === 'mma' ? 'm' : 'k') + (mode === 'cpu' ? 'c' : 'p') + '.' + pick[0] + '.' + pick[1] +
+  return 'KL2.' + (game === 'mma' ? 'm' : 'k') + (mode === 'cpu' ? 'c' : 'p') + '.' + pick[0] + '.' + pick[1] +
          '.' + (fightSeed >>> 0).toString(36) + '.' + rounds;
 }
 function parseCode(str){
-  var m = /^KL1\.([km])([cp])\.([a-z]+)\.([a-z]+)\.([0-9a-z]+)\.([0-9a-z\-hb]*)$/.exec((str || '').trim());
+  var m = /^KL2\.([km])([cp])\.([a-z]+)\.([a-z]+)\.([0-9a-z]+)\.([0-9a-z\-hb]*)$/.exec((str || '').trim());
   if(!m || m[6].length % 6) return null;
   var rounds = [], t = m[6], i, k;
   for(i = 0; i < t.length; i += 6){
@@ -826,7 +919,8 @@ function fightSave(){
     else localStorage.setItem('klinch.fight', codeOf());
   } catch(e){}
 }
-function fightSaved(){ try { return localStorage.getItem('klinch.fight'); } catch(e){ return null; } }
+/* Бой по прежним правилам (KL1) доиграть нельзя: те же ходы дали бы другой исход. */
+function fightSaved(){ try { var s = localStorage.getItem('klinch.fight'); return s && s.indexOf('KL2.') === 0 ? s : null; } catch(e){ return null; } }
 function fightShare(btn){
   var code = codeOf(), web = location.protocol === 'http:' || location.protocol === 'https:';
   var url = web ? location.origin + location.pathname + '#f=' + encodeURIComponent(code) : code;
@@ -843,7 +937,8 @@ function fightShare(btn){
 function resolveRound(){
   if(game === 'mma'){ resolveRoundMMA(); return; }
   var i, before = {hp:[F[0].hp,F[1].hp], st:[F[0].st,F[1].st],
-                   pending:[F[0].pending,F[1].pending], winded:[F[0].winded,F[1].winded]};
+                   pending:[F[0].pending,F[1].pending], winded:[F[0].winded,F[1].winded],
+                   rocked:[F[0].rocked,F[1].rocked], inj:[injCopy(F[0].inj),injCopy(F[1].inj)]};
   var tired = [F[0].st < LOW_ST, F[1].st < LOW_ST];
   var out = [null,null];
 
@@ -851,12 +946,15 @@ function resolveRound(){
     var mine = choices[i], A = ACT[mine.id];
     if(A.kind !== 'attack'){ out[i] = {type:'def', dmg:0}; continue; }
     if(mine.id === 'cross' || mine.id === 'spin'){ out[i] = {type:'windup', dmg:0}; continue; }
-    var r = resolve(mine, choices[1-i]);
+    var r = blindTo(1 - i, resolve(mine, choices[1-i]));
     /* Усталость не берёт прямой удар: выдохшийся боксёр всё ещё держит джеб —
        это и делает его ударом последнего резерва, а не просто дешёвым. */
     var tm = (tired[i] && !(JAB_NEVER_TIRED && mine.id === 'jab')) ? TIRED_MULT : 1;
-    out[i] = {type:'atk', dmg:Math.round(dmgOf(mine) * tm * r.mult),
+    out[i] = {type:'atk', dmg:Math.round(dmgOf(mine) * tm * injMul(i, mine) * (before.rocked[i] ? DAZE_DEAL : 1) *
+                                         (before.rocked[1-i] ? DAZE_TAKE : 1) * r.mult),
               mult:r.mult, why:r.why, tired:tired[i]};
+    if(r.clash){ out[i].clash = true; out[i].dmg = Math.min(out[i].dmg, F[1-i].hp - 1); }   // от удара по голени не вырубает
+    if(r.blind) out[i].blind = true;
   }
 
   F[1].hp = Math.max(0, F[1].hp - out[0].dmg);
@@ -867,18 +965,20 @@ function resolveRound(){
      Блок корпуса до печени не допускает: он обнуляет любой удар по низу. */
   var winded = [false, false];
   for(i = 0; i < 2; i++)
-    if(out[i].type === 'atk' && out[i].dmg > 0 && choices[i].lvl === 'body'
+    if(out[i].type === 'atk' && out[i].dmg > 0 && choices[i].lvl === 'body' && !out[i].clash
        && rng() < LIVER_CHANCE){
       out[i].liver = true;
       winded[1 - i] = true;
     }
+  var W = wounds(out);
 
   /* Выносливость: своя трата за действие, чужая — выбитая ударом по корпусу.
      Считается от состояния на начало раунда, как и урон. */
   var spend = [ACT[choices[0].id].st, ACT[choices[1].id].st], drain = [0, 0];
   for(i = 0; i < 2; i++){
+    if(before.inj[i].ribs && ACT[choices[i].id].kind === 'attack') spend[i] += RIBS_ST;
     if(out[i].type !== 'atk') continue;
-    if(out[i].dmg > 0 && choices[i].lvl === 'body'){
+    if(out[i].dmg > 0 && choices[i].lvl === 'body' && !out[i].clash){
       drain[1-i] = Math.round(dmgOf(choices[i]) * BODY_ST);
       out[i].stHit = drain[1-i];
     }
@@ -896,12 +996,16 @@ function resolveRound(){
     else if(choices[i].id === 'spin')      F[i].pending = {id:'spinLand', lvl:choices[i].lvl || 'head'};
     else                                   F[i].pending = null;
     F[i].winded = winded[i];               // держится ровно один следующий раунд
+    F[i].rocked = W.daze[i];
+    if(W.daze[i]){ out[1-i].rock = true; if(F[i].pending){ F[i].pending = null; out[i].spoiled = true; } }   // качнуло на замахе — замах сорван
     if(F[i].hp <= 0) F[i].ko = true;
   }
+  if(W.broke){ F[W.broke.i].ko = true; F[W.broke.i].broke = 'leg'; }
 
   lastRec = {round:round, choices:[choices[0], choices[1]], out:out, tired:tired,
              before:before, hp:[F[0].hp,F[1].hp], st:[F[0].st,F[1].st],
-             winded:[F[0].winded, F[1].winded], ko:[F[0].ko, F[1].ko]};
+             winded:[F[0].winded, F[1].winded], rocked:[F[0].rocked, F[1].rocked], ko:[F[0].ko, F[1].ko],
+             inj:[injCopy(F[0].inj), injCopy(F[1].inj)], hurts:W.list, broke:W.broke};
   /* Сплит «глаза в глаза»: перед первым разменом и один раз перед решающим.
      Признак живёт в самой записи — пересмотр раунда и повтор боя показывают
      его там же и ровно столько же раз, сколько живой бой. */
@@ -1130,7 +1234,7 @@ function resolveRoundMMA(){
   var i, g = GR;
   var before = {hp:[F[0].hp, F[1].hp], st:[F[0].st, F[1].st],
                 pending:[F[0].pending, F[1].pending], winded:[F[0].winded, F[1].winded],
-                rocked:[F[0].rocked, F[1].rocked],
+                rocked:[F[0].rocked, F[1].rocked], inj:[injCopy(F[0].inj), injCopy(F[1].inj)],
                 pos:g.pos, top:g.top, ctrl:g.ctrl,
                 sub:g.sub ? {by:g.sub.by, kind:g.sub.kind, tight:g.sub.tight} : null,
                 turned:[g.turned[0], g.turned[1]]};
@@ -1142,12 +1246,14 @@ function resolveRoundMMA(){
     var mine = choices[i], A = ACT[mine.id];
     if(A.kind !== 'attack'){ out[i] = {type:A.kind === 'grap' ? 'pend' : 'def', dmg:0}; continue; }
     if(mine.id === 'cross' || mine.id === 'spin'){ out[i] = {type:'windup', dmg:0}; continue; }
-    var r = resolveM(mine, choices[1 - i]);
+    var r = blindTo(1 - i, resolveM(mine, choices[1 - i]));
     out[i] = {type:'atk',
               dmg:Math.round(dmgOf(mine) * dmgMul(i) * takeMul(1 - i) * (tired[i] ? TIRED_MULT : 1)
                              * (before.rocked[i] ? ROCK_DEAL : 1)
-                             * (before.rocked[1 - i] ? ROCK_TAKE : 1) * r.mult),
+                             * (before.rocked[1 - i] ? ROCK_TAKE : 1) * injMul(i, mine) * r.mult),
               mult:r.mult, why:r.why, tired:tired[i], onRocked:before.rocked[1 - i]};
+    if(r.clash){ out[i].clash = true; out[i].dmg = Math.min(out[i].dmg, F[1 - i].hp - 1); }
+    if(r.blind) out[i].blind = true;
   }
 
   /* --- 2. Приёмы. Если оба лезут в борьбу — один встречный бросок решает,
@@ -1200,7 +1306,7 @@ function resolveRoundMMA(){
   var rock = [false, false];
   for(i = 0; i < 2; i++){
     var took = out[1 - i].dmg || 0;
-    if(F[i].hp > 0 && took > 0 && (took >= ROCK_DMG || F[i].hp <= ROCK_HP)){
+    if(F[i].hp > 0 && took > 0 && !out[1 - i].clash && (took >= ROCK_DMG || F[i].hp <= ROCK_HP)){
       rock[i] = true;
       if(!before.rocked[i]) out[1 - i].rock = true;      // отметка для сцены — только на входе
     }
@@ -1209,14 +1315,17 @@ function resolveRoundMMA(){
   /* --- 5. Печень: один бросок здесь, результат в записи. --- */
   var winded = [false, false];
   for(i = 0; i < 2; i++)
-    if(out[i].type === 'atk' && out[i].dmg > 0 && isBody(choices[i]) && rng() < LIVER_CHANCE){
+    if(out[i].type === 'atk' && out[i].dmg > 0 && !out[i].clash && isBody(choices[i]) && rng() < LIVER_CHANCE){
       out[i].liver = true; winded[1 - i] = true;
     }
+  var W = wounds(out);
+  if(W.broke && tapped < 0) broke = W.broke; else W.broke = null;
 
   /* --- 6. Выносливость. Профильный стат удешевляет свои действия. --- */
   var spend = [costOf(0, choices[0].id), costOf(1, choices[1].id)], drain = [0, 0];
   for(i = 0; i < 2; i++){
-    if(out[i].type === 'atk' && out[i].dmg > 0 && isBody(choices[i])){
+    if(before.inj[i].ribs && ACT[choices[i].id].kind === 'attack') spend[i] += RIBS_ST;
+    if(out[i].type === 'atk' && out[i].dmg > 0 && !out[i].clash && isBody(choices[i])){
       drain[1 - i] = Math.round(dmgOf(choices[i]) * BODY_ST * dmgMul(i));
       out[i].stHit = drain[1 - i];
     }
@@ -1252,8 +1361,10 @@ function resolveRoundMMA(){
     else                                    F[i].pending = null;
     F[i].winded = winded[i];
     F[i].rocked = rock[i];                 // держится ровно один следующий раунд
+    if(rock[i] && F[i].pending){ F[i].pending = null; out[i].spoiled = true; }
     if(F[i].hp <= 0) F[i].ko = true;
   }
+  if(W.broke){ F[W.broke.i].ko = true; F[W.broke.i].broke = 'leg'; }
   if(tapped >= 0){ F[tapped].ko = true;
                    if(broke) F[tapped].broke = broke.limb; else F[tapped].tap = true; }
 
@@ -1263,7 +1374,7 @@ function resolveRoundMMA(){
              ko:[F[0].ko, F[1].ko],
              after:{pos:g.pos, top:g.top, ctrl:g.ctrl,
                     sub:g.sub ? {by:g.sub.by, kind:g.sub.kind, tight:g.sub.tight} : null},
-             tap:tapped, broke:broke};
+             tap:tapped, broke:broke, inj:[injCopy(F[0].inj), injCopy(F[1].inj)], hurts:W.list};
   if(round === 1) lastRec.eyes = 'gong';
   else if(!eyesDone && Math.min(before.hp[0], before.hp[1]) <= EYES_HP){ lastRec.eyes = 'decisive'; eyesDone = true; }
   rollFinish(lastRec);
@@ -1562,6 +1673,9 @@ var CONTACT = {
    блок их поставит, иначе шаг рассчитан на поднятые в стойке руки и короток. */
 function contactPoint(i, id, lvl, guard, plan){
   var a = B[i], o = B[1 - i], C = CONTACT[id], J = poseOf(o), f = a.face, n = C.n, d = C.d, cx0, cy0, cz0 = 0;
+  if(guard === 'clash'){                          // голень в голень: ноги встречаются посередине крест-накрест
+    return {x:(POS[0] + POS[1]) / 2 + 7 * f, y:lvl === 'body' ? 55 : 36, z:-1.6 * f};
+  }
   if(guard){                                      // соперник закрыт — кулак встаёт в перчатки
     var h = J.arms[0].hand;                        // передняя: выбор «ближней» по ходу дела перескакивал с руки на руку
     if(plan) h = {x:J.neck.x + 5.5 * o.face, y:J.neck.y - 3.5, z:h.z};
@@ -1576,7 +1690,7 @@ function contactOf(i, rec){
   var c = rec.choices[i], o = rec.out[i], q = rec.choices[1 - i];
   if(!c || !o || o.type !== 'atk' || !CONTACT[c.id]) return null;
   if(game === 'mma' && c.id !== 'cpunch' && RP.pos !== 'stand') return null;
-  var lvl = c.lvl || 'head', shut = q && (q.id === 'block' && lvl === 'head' || q.id === 'bblock' && lvl === 'body');
+  var lvl = c.lvl || 'head', shut = o.clash ? 'clash' : !o.blind && q && shutBy(c, q);
   if(!(o.dmg > 0) && !shut) return null;
   return {id:c.id, lvl:lvl, guard:shut, leg:!!CONTACT[c.id].leg, k:CONTACT[c.id].leg ? 1 : leadOf(c.id)};
 }
@@ -2534,6 +2648,59 @@ function applyCharge(b){ chargePose(b, b.charge, 0); }   // заряженный
    прямая, у второй колено чуть завалено внутрь.
    Все цели держатся ВНУТРИ длины конечности, а не на пределе: на пределе
    двухзвенная ИК выпрямляет руку в мёртвую палку. */
+/* За что держится упавший: куда прилетел последний удар. Всё — из записи
+   раунда, поэтому повтор и пересмотр показывают то же самое. */
+function painOf(i){
+  var r = seq ? seq.rec : (bouts.length ? bouts[bouts.length - 1] : null);
+  if(!r || !r.ko || !r.ko[i] || r.tap === i) return null;
+  if(r.broke && r.broke.i === i) return r.broke.why ? 'leg' : null;
+  var o = r.out[1 - i], c = r.choices[1 - i];
+  return !o || !(o.dmg > 0) ? null : isBody(c) ? 'body' : 'face';
+}
+/* Боль лежащего. Первые мгновения он просто лежит, потом руки сами идут к
+   больному месту и он корчится: колени подтягиваются и отпускаются, корпус
+   перекатывает. Время — painT, идёт с момента, когда тело улеглось; со
+   временем стихает, но не до неподвижности. */
+function drivePain(b, why){
+  var t = b.painT || 0, u = sstep(0, 640, t); if(u <= 0) return;
+  var J = b.J, up = J.up, fw = J.fw, hp = J.hip, s = t / 1000, am = u * (1 - .45 * sstep(4000, 11000, t)), sx = up.x < 0 ? -1 : 1, k;
+  /* «Перёд» тела считаем сами: J.fw у красного зеркалится не до конца и в
+     лежачей позе смотрит в настил — руки шли мимо лица. */
+  var tl = b.lean.x + b.bend.x, tf = {x:Math.cos(tl) * b.face, y:Math.sin(tl)}, ha = tl + b.head.x;
+  var a = (Math.sin(s * 2.7) + .45 * Math.sin(s * 4.3 + 1.1)) * am, c = (Math.sin(s * 2.1 + .8) + .4 * Math.sin(s * 3.7)) * am;
+  /* Сторона сгиба — от того, куда упал: колено и локоть смотрят вверх, а не в настил. */
+  b.flexL = sx; b.flexA = why === 'face' ? -sx : sx * (why === 'body' ? -1 : 1);
+  b.mood = 3; b.head.set(lerp1(.34, .16, u) + .10 * c, 95, 13);
+  b.hx.set(b.base + 1.1 * c, 70, 15);
+  if(why === 'face'){                              // обе ладони на лице, локти кверху, колени поджимает
+    var hf = {x:Math.cos(ha) * b.face, y:Math.sin(ha)}, hu = {x:Math.sin(ha) * b.face, y:-Math.cos(ha)}, g = HEAD_R + 2.6;
+    b.lean.set(-1.45 + .05 * a, 70, 14); b.turn3.set(.30 + .30 * c, 90, 18);
+    for(k = 0; k < 2; k++){
+      handTo(b, k, lerp1(b.hand[k].x.t, J.head.x + hf.x * g + hu.x * (k ? -1.6 : 1.2), u), lerp1(b.hand[k].y.t, J.head.y + hf.y * g + hu.y * (k ? -1.6 : 1.2), u), 120, 21);
+      handToZ(b, k, (k ? -3.4 : 3.6) * u, 120, 21);
+    }
+    footToXY(b, 0, hp.x - sx * lerp1(36.5, 20 - 7.5 * a, u), FLOOR - 2.2, 70, 16);
+    footToXY(b, 1, hp.x - sx * lerp1(34.5, 26 + 8 * c, u), FLOOR - 2.4, 70, 16);
+  } else if(why === 'body'){                       // свернулся: руки на животе, колени к груди
+    b.lean.set(lerp1(-1.49, -1.40, u) + .11 * a, 70, 14); b.turn3.set(.34 + .24 * c, 90, 18); b.bend.set(.13 + .20 * u, 80, 16);
+    var bx = hp.x + (J.neck.x - hp.x) * .40, by = hp.y + (J.neck.y - hp.y) * .40;
+    for(k = 0; k < 2; k++){
+      handTo(b, k, lerp1(b.hand[k].x.t, bx + tf.x * 8.6 + up.x * (k ? -2.4 : 2.4), u), lerp1(b.hand[k].y.t, by + tf.y * 8.6 + up.y * (k ? -2.4 : 2.4), u), 120, 21);
+      handToZ(b, k, (k ? -3.2 : 4.2) * u, 120, 21);
+    }
+    footToXY(b, 0, hp.x - sx * lerp1(36.5, 14 - 6 * a, u), FLOOR - 2.2 - 3 * u - 2.4 * a, 70, 16);
+    footToXY(b, 1, hp.x - sx * lerp1(34.5, 18 + 8 * c, u), FLOOR - 2.4 - 1.2 * u, 70, 16);
+  } else {                                          // сломанная нога: приподнялся и держит голень обеими руками
+    b.lean.set(lerp1(-1.49, -.72, u) + .14 * a, 60, 14); b.turn3.set(.30 + .16 * c, 90, 18); b.bend.set(.13 + .30 * u, 80, 16);
+    var L = J.legs[1], mx = (L.knee.x + L.foot.x) / 2, my = (L.knee.y + L.foot.y) / 2, mz = ((L.knee.z || 0) + (L.foot.z || 0)) / 2;
+    for(k = 0; k < 2; k++){
+      handTo(b, k, lerp1(b.hand[k].x.t, lerp1(L.knee.x, L.foot.x, k ? .56 : .30), u), lerp1(b.hand[k].y.t, lerp1(L.knee.y, L.foot.y, k ? .56 : .30) - 3.2, u), 120, 21);
+      handToZ(b, k, lerp1(b.J.arms[k].sh.z, mz + (k ? -3 : 4.4), u), 120, 21);
+    }
+    footToXY(b, 1, hp.x - sx * lerp1(34.5, 19.5 - 2 * a, u), FLOOR - 2.4 - 6 * u - 2.6 * a, 70, 16);
+    footToXY(b, 0, hp.x - sx * lerp1(36.5, 31 + 6 * c, u), FLOOR - 2.2, 70, 16);
+  }
+}
 function driveDown(b){
   var f = b.face;
   /* Лежащему на спине сторона сгиба по взгляду даёт вывернутые локти и
@@ -2567,6 +2734,7 @@ function driveDown(b){
     var jt = b.broke.limb === 'arm' ? b.J.arms[0].el : b.J.legs[0].knee;
     handTo(b, 1, jt.x - 2 * f, jt.y - 3, 130, 20);
   }
+  var why = painOf(b.i); if(why) drivePain(b, why);
 }
 
 
@@ -2600,7 +2768,7 @@ function rollFinish(rec){
   if(d0 && d1) return;                                   // двойной нокаут — не до поз
   var w = d1 ? 0 : (d0 ? 1 : (F[0].hp > F[1].hp ? 0 : (F[1].hp > F[0].hp ? 1 : -1)));
   if(w < 0) return;                                      // ничья
-  var downed = !!(w === 0 ? d1 : d0), pool = [], i;
+  var downed = !!(w === 0 ? d1 : d0) && !(rec.broke && rec.broke.why), pool = [], i;   // на сломанную ногу не наступают
   for(i = 0; i < WIN_POSE.length; i++) if(!WIN_POSE[i].down || downed) pool.push(i);
   rec.win = {i:w, pose:pool[Math.floor(Math.random() * pool.length)]};
 }
@@ -2612,7 +2780,8 @@ function restoreFinish(){
   var r = bouts.length ? bouts[bouts.length - 1] : null, i;
   for(i = 0; i < 2; i++){ B[i].win = null; B[i].mood = 0; B[i].tapping = 0; B[i].broke = null; }
   if(!r) return;
-  if(r.broke){ B[r.broke.i].broke = {limb:r.broke.limb, k:0}; B[r.broke.i].mood = 3; }
+  for(i = 0; i < 2; i++) if(r.ko[i]) B[i].painT = 2600;      // сцена восстановлена — он уже держится за больное место
+  if(r.broke && !r.broke.why){ B[r.broke.i].broke = {limb:r.broke.limb, k:0}; B[r.broke.i].mood = 3; }
   else if(r.tap >= 0) B[r.tap].mood = 3;
   if(r.win){
     B[r.win.i].win = {pose:r.win.pose, t:WIN_MS};
@@ -2849,6 +3018,9 @@ function driveActor(i, t, rec){
      миллисекундах, где попадание всегда на 520. */
   var IMP = rec._imp || (rec._imp = impactMs(rec));
   var ts = IMP / T_IMPACT, tn = t / ts;
+  /* Заплывший глаз: удар увидел слишком поздно — защита начинается уже после попадания. */
+  if(rec.out[1 - i].blind) tn = Math.max(0, tn - 400);
+  var spoil = !!rec.out[i].spoiled && tn > 520;
   var pw = ACT[c.id] ? powOf(c.id) : 0, wd = ACT[c.id] ? windOf(c.id) : 0;
   /* Цель шага считается ОДИН раз за размен и потом не двигается. Раньше она
      пересчитывалась каждый кадр от живой позы, стопа всё время догоняла
@@ -3026,6 +3198,7 @@ function driveActor(i, t, rec){
       break;
 
     case 'cross':                                    // замах: настоящая скрутка, кулак у скулы
+      if(spoil){ b.charge = false; break; }          // поймали на замахе — руки возвращаются в стойку
       chargePose(b, 'cross', tn);
       if(tn > 560) b.charge = 'cross';
       break;
@@ -3070,8 +3243,8 @@ function driveActor(i, t, rec){
     case 'kick': driveRound(b, i, tn, rec, kl, stepTo, hopFrom); break;
 
     case 'spin':                                     // замах: спиной, задняя нога подобрана под удар
-      b.charge = 'spin';
-      chargePose(b, 'spin', tn);
+      b.charge = spoil ? false : 'spin';
+      if(!spoil) chargePose(b, 'spin', tn);
       break;
 
     case 'spinLand': driveSpin(b, i, tn, rec, kl, stepTo, hopFrom); break;
@@ -3252,7 +3425,7 @@ function driveRound(b, i, tn, rec, kl, stepTo, hopFrom){
    или любой удар, после которого здоровья остаётся меньше 20. */
 function heavyMode(rec, i){
   var o = rec.out[i], c = rec.choices[i], j = 1 - i;
-  if(o.type !== 'atk' || o.dmg <= 0) return null;
+  if(o.type !== 'atk' || o.dmg <= 0 || o.clash) return null;
   if(rec.hp[j] <= 0) return game === 'mma' && onGround() ? null : 'down';
   if(game === 'mma' && onGround()) return null;
   if(o.mult >= 1 && (c.id === 'uppercut' || c.id === 'hook' || c.id === 'crossLand' || c.id === 'kick' || c.id === 'spinLand')) return 'stagger';
@@ -3285,11 +3458,29 @@ function hit3(a, d, id, lvl, k, f, hp){
   a.sq3 = {t:0, k:leg ? 1 : leadOf(id), leg:leg, a:Math.min(1.3, .7 + k)};
 }
 
+/* Сотрясение видно и слышно: картинка двоится, звук уходит под воду. Своего
+   бойца оглушило — дольше и сильнее, чем чужого: игрок смотрит его глазами. */
+var dazeT = 0, dazeD = 1, DAZE_MS = 1500;
+function dazeHit(j){
+  var own = mode !== 'cpu' || j === 0;
+  if(!RM){ dazeD = own ? DAZE_MS : 650; dazeT = dazeD; }
+  sndMuffle(own ? 1 : .5);
+}
+/* Пока свой бойца качает, лёгкая тень остаётся и на экране выбора. */
+function drawDaze(){
+  var e = dazeT > 0 ? dazeT / dazeD : 0, rest = !RM && phase === 'choose' && B[active].rocked && !seq ? .30 : 0;
+  var a = Math.max(.52 * Math.min(1, e * 1.6) * (dazeD > 1000 ? 1 : .7), rest); if(a < .02) return;
+  var ph = B[0].breath * 2.1, off = (e > 0 ? 3 + 9 * e : 2.6) * SC * viewSc() / SC * .55, dx = Math.sin(ph) * off + off * .45, dy = Math.cos(ph * .8) * off * .22;
+  cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.globalAlpha = a; cx.drawImage(cv, dx * DPR, dy * DPR);
+  cx.globalAlpha = a * .5; cx.drawImage(cv, -dx * DPR * .8, -dy * DPR);
+  cx.restore();
+}
 function applyImpact(rec){
   var heavy = 0, rag = false, i;
   for(i = 0; i < 2; i++){
     var o = rec.out[i], j = 1 - i, a = B[i], d = B[j], c = rec.choices[i];
-    if(o.type === 'windup'){ popAt(a.J.arms[1].hand.x, a.J.arms[1].hand.y - 12, 'ЗАМАХ', 'info'); continue; }
+    if(o.type === 'windup'){ popAt(a.J.arms[1].hand.x, a.J.arms[1].hand.y - 12, o.spoiled ? 'ЗАМАХ СОРВАН' : 'ЗАМАХ', o.spoiled ? 'half' : 'info'); continue; }
     if(o.type === 'grap'){
       var gp = {x:a.J.hip.x, y:a.J.hip.y - 20};
       popAt(gp.x, gp.y, (o.ok ? '✔ ' : '✖ ') + ACT[c.id].name.toUpperCase(), o.ok ? 'good' : 'info');
@@ -3312,6 +3503,19 @@ function applyImpact(rec){
     var lvl = c.lvl || 'head', f = a.face, kick = c.id === 'kick' || c.id === 'spinLand';
     var hp = kick ? a.J.legs[1].foot : a.J.arms[leadOf(c.id)].hand;
 
+    if(o.clash){                                     // голень в голень: обоих отбрасывает, лиц и корпусов никто не задел
+      popAt(a.J.head.x, a.J.head.y - 14, '−' + o.dmg, 'half');
+      a.hx.v -= f * 46; a.lean.v -= 2.6; a.foot[1].v -= f * 60; a.head.v -= 3; a.mood = 3;
+      if(i === 0){
+        var cxm = (POS[0] + POS[1]) / 2, cym = lvl === 'body' ? 55 : 37;
+        sndHit(.95, true); sndCrack(.7); crowdCheer(1.1); heavy = Math.max(heavy, .8);
+        popAt(cxm, cym - 18, 'ГОЛЕНЬ В ГОЛЕНЬ!', 'dmg');
+        burst(cxm, cym, 18, .8, '#ffe2b0'); shockAt(cxm, cym, .9); spawnRays(cxm, cym, 12, 0, '#ffd48a');
+        shake = Math.max(shake, 7); freeze += 130; slowT = RM ? 0 : Math.max(slowT, 420);
+        cinePush(cxm, cym, 1.34, 800, -1); seqExtend(500);
+      }
+      continue;
+    }
     if(o.dmg > 0){
       var k = o.dmg / 50;                            // сила удара 0..1
       marksAdd(d.marks, lvl, o.dmg);                 // след появляется в момент удара
@@ -3322,7 +3526,7 @@ function applyImpact(rec){
       heavy = Math.max(heavy, k);
       var mode = heavyMode(rec, i);
       if(c.id === 'crossLand' && o.mult === 1) cutArm('cross', {i:i, j:j, dir:f, lvl:lvl, round:rec.round});
-      else if(c.id === 'uppercut' && lvl === 'body' && rec.choices[j].id === 'slip')   // нырнул прямо под апперкот
+      else if(c.id === 'uppercut' && !o.blind && rec.choices[j].id === 'slip')   // нырнул прямо под апперкот
         cutArm('upper', {i:i, j:j, dir:f, lvl:lvl, round:rec.round});
       if(mode === 'down'){
         /* Нокаут: физика падения НЕ стартует в момент попадания — она
@@ -3369,7 +3573,7 @@ function applyImpact(rec){
       if(!mode) spawnRays(hp.x, hp.y, 4, f > 0 ? 0 : Math.PI, '#ffd48a');
       popAt(hp.x, hp.y - 24, '−' + o.dmg, o.mult < 1 ? 'half' : 'dmg');
       if(o.rock){                                    // соперник поплыл — это надо видеть
-        popAt(d.J.head.x, d.J.head.y - 26, 'ПОПЛЫЛ!', 'half');
+        popAt(d.J.head.x, d.J.head.y - 26, 'ПОПЛЫЛ!', 'half'); dazeHit(j); d.rocked = true;   // качает сразу, а не со следующего экрана
         d.head.v -= 5.5; d.hx.v += f * 22;
         shake = Math.max(shake, 4.2); freeze += 70;
         spawnRays(d.J.head.x, d.J.head.y, 6, f > 0 ? 0 : Math.PI, '#ffd48a');
@@ -3720,7 +3924,7 @@ function updateRd(b, ms){
        написан для оглушения — для нокаута он просто никогда не запускался.
        Теперь, когда тело улеглось, оно тем же способом переходит в
        нарисованную вручную позу лежащего. */
-    if(rd.phase === 'sim' && rd.t > 700 && (rd.still > 250 || rd.t > 1800)){
+    if(rd.phase === 'sim' && rd.t > 700 && (rd.still > (painOf(b.i) ? 60 : 250) || rd.t > (painOf(b.i) ? 1450 : 1800))){
       rd.phase = 'blend'; rd.blend = 0;
       b.base = r.torso.position.x;                  // остаётся там, где упал, а не уползает на свою метку
     }
@@ -3912,7 +4116,7 @@ var againEl = document.getElementById('again');
 var DPR = 1, VW = 0, VH = 0, SC = 1, OX = 0;
 var shake = 0, shakeX = 0, shakeY = 0, flashA = 0;
 var cam = null, camY = null, zoomS = null;        // пружины слежения, создаются после Sp
-var cineT = 0, cineZ = 1, camFx = 0, camFy = 0, cineFollow = -1, lb = 0, koCardT = 0;
+var cineT = 0, cineZ = 1, camFx = 0, camFy = 0, cineFollow = -1, lb = 0, koCardT = 0, koCardS = 'НОКАУТ';
 var rays = [], ghTick = 0;
 /* наезд на точку контакта: живёт реальным временем, а не замедленным,
    поэтому камера успевает подъехать, пока тело падает в рапиде */
@@ -3933,7 +4137,7 @@ function koFall(z){
     cinePush(b.J.hip.x, b.J.hip.y - 10, 1.52, 2300, z);
     if(seq) seqDark = seq.t + 1250;
   } else { b.lean.v -= 3.6; b.hy.v += 30; }         // запасной путь без Matter
-  b.down = true; koCardT = 1500;
+  b.down = true; koCardT = 1500; koCardS = seq && seq.rec.broke && seq.rec.broke.why ? 'ПЕРЕЛОМ' : 'НОКАУТ';
   seqExtend(2600);
 }
 function viewCx(){ return STAGE_W / 2 + (cam ? cam.x : 0); }
@@ -5586,6 +5790,7 @@ function drawStage(){
   cx.restore();
   drawLetterbox();
   drawCaption();
+  drawDaze();
   if(dark > .002){ cx.fillStyle = 'rgba(4,6,10,' + dark.toFixed(3) + ')'; cx.fillRect(0, 0, VW, VH); }
   if(flashA > 0){ cx.fillStyle = 'rgba(255,255,255,' + flashA + ')'; cx.fillRect(0, 0, VW, VH); }
   drawCut();                                         // врезка ложится поверх сцены,
@@ -5751,8 +5956,8 @@ function drawKoCard(){
   cx.scale(sc, sc);
   cx.textAlign = 'center'; cx.textBaseline = 'middle';
   cx.font = '700 ' + Math.round(Math.max(24, VH * .105)) + 'px ' + DISPF;
-  cx.lineWidth = 5; cx.strokeStyle = '#04060a'; cx.strokeText('НОКАУТ', 0, 0);
-  cx.fillStyle = '#ffe08a'; cx.fillText('НОКАУТ', 0, 0);
+  cx.lineWidth = 5; cx.strokeStyle = '#04060a'; cx.strokeText(koCardS, 0, 0);
+  cx.fillStyle = '#ffe08a'; cx.fillText(koCardS, 0, 0);
   cx.restore();
 }
 var drawOrder = [0, 1];
@@ -6556,7 +6761,7 @@ function marksUpTo(j, n){
   var m = marksNew(), i;
   for(i = 0; i < Math.min(n, bouts.length); i++){
     var rec = bouts[i], o = rec.out && rec.out[1 - j], c = rec.choices && rec.choices[1 - j];
-    if(!o || o.type !== 'atk' || !(o.dmg > 0)) continue;
+    if(!o || o.type !== 'atk' || !(o.dmg > 0) || o.clash) continue;
     marksAdd(m, c && c.lvl === 'body' ? 'body' : 'head', o.dmg, true);
   }
   return m;
@@ -6603,7 +6808,7 @@ function frame(now){
     if(!seq.hit && seq.t >= seq.imp){
       seq.hit = true;
       applyImpact(seq.rec);
-      for(var q = 0; q < 2; q++){ disp[q].hp = seq.rec.hp[q]; disp[q].st = seq.rec.st[q]; }
+      for(var q = 0; q < 2; q++){ disp[q].hp = seq.rec.hp[q]; disp[q].st = seq.rec.st[q]; disp[q].inj = seq.rec.inj && seq.rec.inj[q]; }
       paintHud(true);
     }
     if(!seq.posDone && seq.t >= seq.imp + 160){
@@ -6622,6 +6827,14 @@ function frame(now){
       seq.koDone = true;
       var brk = seq.rec.broke;
       for(var z = 0; z < 2; z++) if(seq.rec.ko[z] && !B[z].down){
+        if(brk && brk.i === z && brk.why){            // сломал голень о голень или о блок: нога подламывается, падает сам
+          B[z].mood = 3; sndSnap(); crowdCheer(1.4); musicKO();
+          var js = B[z].J.legs[1].knee, fs = B[z].J.legs[1].foot, zx = (js.x + fs.x) / 2, zy = (js.y + fs.y) / 2;
+          spawnRays(zx, zy, 12, 0, '#ff4d5e'); burst(zx, zy, 14, .7, '#ff6b78');
+          shake = Math.max(shake, 8);
+          B[z].koWait = {id:'kick', lvl:'body', f:-B[z].face}; koFall(z);
+          continue;
+        }
         if(brk && brk.i === z){                       // перелом: сустав выворачивает
           B[z].broke = {limb:brk.limb, k:0}; B[z].mood = 3; B[z].down = true;
           var jt = brk.limb === 'arm' ? B[z].J.arms[0].el : B[z].J.legs[0].knee;
@@ -6683,6 +6896,7 @@ function frame(now){
   }
   for(var wi = 0; wi < 2; wi++){
     if(B[wi].win) B[wi].win.t += raw;
+    if(!B[wi].down) B[wi].painT = 0; else if(!B[wi].rd || B[wi].rd.phase === 'blend' || B[wi].rag.torso.position.y > FLOOR - 13) B[wi].painT = (B[wi].painT || 0) + ms;
     if(B[wi].tapping > 0){
       var pn = Math.floor(B[wi].tapping / 185);
       B[wi].tapping -= raw;
@@ -6785,6 +6999,7 @@ function frame(now){
   }
   cam.step(dtR); camY.step(dtR); zoomS.step(dtR);
   if(koCardT > 0) koCardT -= raw;
+  if(dazeT > 0) dazeT -= raw;
   if(cut){                        // панель живёт реальным временем, а не замедленным
     cut.t -= raw;
     if(cut.t <= 0){ var cth = cut.then; cut = null; if(cth) cth(); }
@@ -6889,13 +7104,13 @@ function playRound(rec, done){
 function snapEnd(rec){
   var i;
   if(rec.mma && rec.after) setRP(rec.after.pos, rec.after.top, rec.after.sub);
-  freeze = 0; slowT = 0; parts.length = 0; rays.length = 0; clearPops();
+  freeze = 0; slowT = 0; dazeT = 0; parts.length = 0; rays.length = 0; clearPops();
   dark = 0; darkT = 0; cineT = 0; cineFollow = -1; koCardT = 0; cut = null; cutQ = null;
   for(i = 0; i < 2; i++) B[i].gh = [];
   ragResetAll();
   for(i = 0; i < 2; i++){
-    disp[i].hp = rec.hp[i]; disp[i].st = rec.st[i];
-    B[i].charge = rec.choices[i].id === 'cross' ? 'cross' : (rec.choices[i].id === 'spin' ? 'spin' : false);
+    disp[i].hp = rec.hp[i]; disp[i].st = rec.st[i]; disp[i].inj = rec.inj && rec.inj[i];
+    B[i].charge = rec.out[i].spoiled ? false : rec.choices[i].id === 'cross' ? 'cross' : (rec.choices[i].id === 'spin' ? 'spin' : false);
     B[i].koWait = null;                             // пропущенный размен: падение не играется
     B[i].down = !!rec.ko[i];
     B[i].tired = rec.st[i] < LOW_ST;
@@ -6939,6 +7154,32 @@ againEl.addEventListener('click', function(ev){
 function hpColor(p){ return p > 50 ? '#37d178' : (p > 25 ? '#ffb020' : '#ff4d5e'); }
 function faColor(v){ return v < LOW_ST ? '#ff7a1a' : (v < 45 ? '#ffb020' : '#35b6dd'); }
 
+/* Травмы: значки у имени и слова для экрана выбора, итога и журнала. */
+var INJ_ICO = {shin:'🦵', hand:'✊', ribs:'🦴', eye:'👁'};
+function injKeys(q){ var L = []; if(q){ if(q.shin) L.push('shin'); if(q.hand[0] || q.hand[1]) L.push('hand'); if(q.ribs) L.push('ribs'); if(q.eye) L.push('eye'); } return L; }
+function injNews(h){
+  return INJ_ICO[h.k] + ' ' + (h.k === 'shin' ? 'ушиб голени' : h.k === 'hand' ? 'разбита ' + (h.n ? 'задняя' : 'передняя') + ' кисть'
+    : h.k === 'ribs' ? 'трещина в рёбрах' : 'заплыл глаз');
+}
+/* Что случилось с бойцом i в этом раунде — одной строкой. */
+function woundNews(i, rec){
+  var L = [], k;
+  if(rec.rocked && rec.rocked[i] && !rec.ko[i]) L.push('😵‍💫 поплыл' + (rec.out[i].spoiled ? ', замах сорван' : ''));
+  for(k = 0; rec.hurts && k < rec.hurts.length; k++) if(rec.hurts[k].i === i) L.push(injNews(rec.hurts[k]));
+  if(rec.broke && rec.broke.i === i && rec.broke.why) L.push('🦴 перелом ноги');
+  return L.join(' · ');
+}
+/* Травмы на экране выбора: цена каждой видна ДО хода. По строке на травму —
+   длиннее карточка сдвигала кнопки ударов за край экрана. */
+function injCard(q){
+  var L = [];
+  if(q.shin) L.push('🦵 Голень: ноги −25%, в блок — риск перелома');
+  if(q.hand[0]) L.push('✊ Передняя кисть: прямой и хук −40%');
+  if(q.hand[1]) L.push('✊ Задняя кисть: апперкот и кросс −40%');
+  if(q.ribs) L.push('🦴 Рёбра: атака стоит на ' + RIBS_ST + ' сил дороже');
+  if(q.eye) L.push('👁 Глаз: одна защита из четырёх не успеет');
+  return L.length ? '<div class="card injc">' + L.join('<br>') + '</div>' : '';
+}
 function paintHud(withFlash){
   for(var i = 0; i < 2; i++){
     var hp = disp[i].hp, fa = disp[i].st;
@@ -6949,6 +7190,13 @@ function paintHud(withFlash){
     document.getElementById('hp' + i + 'v').textContent = hp;
     var fv = document.getElementById('fa' + i + 'v');
     fv.textContent = fa; fv.style.color = fa < LOW_ST ? '#ff7a1a' : '';
+    var ij = document.getElementById('inj' + i), ks = injKeys(disp[i].inj), sig = ks.join();
+    if(ij._s !== sig){
+      var old = (ij._s || '').split(',');
+      ij.innerHTML = ks.map(function(k){ return '<b' + (withFlash && old.indexOf(k) < 0 ? ' class="new"' : '') + '>' + INJ_ICO[k] + '</b>'; }).join('');
+      ij._s = sig;
+      if(ks.length > 2){ var cn = document.getElementById('cn' + i); cn.textContent = cn.textContent.replace(' УГОЛ', ''); }   // значкам нужно место
+    }
     if(withFlash && was !== hb.style.width){
       var bar = hb.parentNode;
       bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash');
@@ -6960,7 +7208,7 @@ function paintRounds(){
   var el = document.getElementById('rtxt');
   if(phase === 'replay'){ el.innerHTML = 'ПОВТОР БОЯ'; return; }
   if(phase === 'over'){ el.innerHTML = 'БОЙ ОКОНЧЕН'; return; }
-  var h = 'РАУНД ' + round + ' / ' + MAX_ROUNDS + ' ';
+  var h = '<em>РАУНД ' + round + ' / ' + MAX_ROUNDS + '</em>';
   for(var r = 1; r <= MAX_ROUNDS; r++)
     h += '<span class="' + (r < round ? 'on' : (r === round ? 'now' : '')) + '"></span>';
   el.innerHTML = h;
@@ -6993,13 +7241,15 @@ function pushLog(rec){
     if(o.type === 'grap')        tag = (o.ok ? '✔ ' : '✖ ') + o.note + (o.dmg ? ' (−' + o.dmg + ')' : '');
     else if(o.endure)            tag = 'терпит приём (−' + o.self + ' hp)';
     else if(o.type === 'def')    tag = 'защита';
-    else if(o.type === 'windup') tag = '⚡ замах кроссом — сработает в раунде ' + (rec.round + 1);
+    else if(o.clash)             tag = 'голень в голень (−' + o.dmg + ')';
+    else if(o.type === 'windup') tag = o.spoiled ? 'замах сорван' : '⚡ замах — сработает в раунде ' + (rec.round + 1);
     else if(o.dmg === 0)         tag = 'мимо (' + o.why + ')';
     else                         tag = '−' + o.dmg + (o.stHit ? ' и −' + o.stHit + ' вын.' : '') +
-                                       (o.liver ? ' 🫁 ПЕЧЕНЬ' : '') + (o.rock ? ' 😵‍💫 ПОПЛЫЛ' : '') +
+                                       (o.liver ? ' 🫁 ПЕЧЕНЬ' : '') +
                                        ' (' + o.why + ')' + (o.tired ? ' [выдохся]' : '');
     txt += '<div class="l"><b class="' + F[i].cls + '">' + F[i].ico + ' ' + F[i].name + '</b>: ' +
            label(rec.choices[i]) + ' → ' + tag + '</div>';
+    var wn = woundNews(i, rec); if(wn) txt += '<div class="l sm">' + F[i].ico + ' ' + wn + '</div>';
   }
   if(rec.mma && rec.after){
     var af = rec.after, ps = af.pos === 'stand' ? 'стойка'
@@ -7021,6 +7271,7 @@ var P = document.getElementById('panel');
 function screenStart(){
   return '<h1>КЛИНЧ</h1>' +
     '<div class="sub">Две игры в одном ринге. Ход выбирается втайне, ходы вскрываются одновременно и разыгрываются на ринге.</div>' +
+    (oldCode ? '<div class="card"><div class="warnline">📼 Этот бой записан по прежним правилам, до травм. Показать его уже нельзя.</div></div>' : '') +
     (sharedCode ? '<button class="btn gold big" data-go="shared">📼 СМОТРЕТЬ ПРИСЛАННЫЙ БОЙ</button>' : '') +
     (fightSaved() ? '<button class="btn big" data-go="resume">⏯ ПРОДОЛЖИТЬ БОЙ</button>' : '') +
     '<button class="btn gold big" data-go="game-klinch">🥊 КЛИНЧ<br><span class="s">бокс в стойке</span></button>' +
@@ -7029,16 +7280,22 @@ function screenStart(){
     '<details><summary>Правила бокса</summary><div class="body">' +
       '<div><b>Атаки</b><br>' +
       '👊 <span class="k">Прямой</span> — 20 урона, сразу. Единственный, кто достаёт сквозь блок (треть урона) и стоит блокирующему выносливости. Не слабеет от усталости. По сопернику, который замахивается на кросс или вертушку, бьёт вдвое.<br>' +
-      '🥊 <span class="k">Апперкот</span> — 32 урона, сразу. В голову гасится высоким блоком и нырком. В корпус проходит сквозь высокий блок, а нырнувшего ловит снизу с надбавкой. За промах доплачивает выносливостью.<br>' +
+      '🥊 <span class="k">Апперкот</span> — 32 урона, сразу. Ловит присевшего: и в голову, и в корпус в полтора раза больнее. В голову гасится высоким блоком, в корпус — блоком корпуса. За промах доплачивает выносливостью.<br>' +
       '🤜 <span class="k">Хук</span> — 26 урона, сразу. Идёт вокруг: высокий блок и блок корпуса гасят его лишь наполовину. Нырок уводит из-под него голову, но не корпус.<br>' +
       '💥 <span class="k">Кросс</span> — 50 урона с замахом: объявляется сейчас, прилетает в следующем раунде. Соперник видит замах. Сильно выматывает.</div>' +
       '<div><b>Защиты</b><br>' +
       '🛡️ <span class="k">Высокий блок</span> — гасит удары в голову, корпус открыт. Кросс и хук режет вдвое.<br>' +
-      '🌀 <span class="k">Нырок</span> — уводит голову из-под любого мгновенного удара, но опускает корпус навстречу ударам в корпус: апперкот и нога в корпус по нырнувшему бьют с надбавкой.<br>' +
+      '🌀 <span class="k">Нырок</span> — уводит голову из-под мгновенных ударов, кроме апперкота: он идёт снизу навстречу и бьёт в полтора раза больнее. Корпус опускается под удары: нога в корпус по нырнувшему бьёт с надбавкой.<br>' +
       '👣 <span class="k">Шаг назад</span> — уводит от любого мгновенного удара и хорошо снимает усталость, но не спасает от объявленного кросса.</div>' +
       '<div><b>Выносливость</b><br>Тратится на атаки, возвращается от пассивных действий и от ударов по корпусу соперника. Ниже <span class="k">' + LOW_ST +
       '</span> — твоя атака бьёт на треть слабее.</div>' +
-      '<div><b>Конец боя</b><br>Нокаут или ' + MAX_ROUNDS + ' раундов, дальше побеждает тот, у кого больше здоровья. В конце можно пересмотреть весь бой целиком.</div>' +
+      '<div><b>Травмы</b><br>Остаются до конца боя, значки видны у полосок.<br>' +
+      '🦵 <span class="k">Голень</span> — удар ногой в правильный блок: ушиб, удары ногой слабее. Ушибленной ногой снова в блок — часто перелом. Оба бьют ногой одинаково — голень в голень, и почти в половине случаев у одного ломается нога. Перелом сразу кончает бой.<br>' +
+      '✊ <span class="k">Кисть</span> — хук, апперкот или кросс в блок может её разбить: этой рукой бьёшь почти вдвое слабее.<br>' +
+      '🦴 <span class="k">Рёбра</span> — много пропустил в корпус: каждая атака отнимает больше сил.<br>' +
+      '👁 <span class="k">Глаз</span> — много пропустил в голову: каждую четвёртую защиту не успеваешь.</div>' +
+      '<div><b>Сотрясение</b><br>😵‍💫 Чистый кросс, вертушка или пойманный апперкот в голову качают на раунд: нельзя бить ногой, замахиваться и нырять, получаешь на четверть больше. Замах, на котором тебя поймали, срывается. Чем больше пропустил в голову, тем легче поплыть.</div>' +
+      '<div><b>Конец боя</b><br>Нокаут, перелом или ' + MAX_ROUNDS + ' раундов, дальше побеждает тот, у кого больше здоровья. В конце можно пересмотреть весь бой целиком.</div>' +
     '</div></details>' +
     '<details><summary>Правила ММА</summary><div class="body">' +
       '<div><b>Позиции</b><br>Бой идёт в одной из шести позиций, и в каждой у тебя СВОИ действия — отдельные у верхнего и у нижнего.<br>' +
@@ -7082,7 +7339,7 @@ function screenOpp(){
   return '<h2>' + (game === 'mma' ? '🤼 ММА' : '🥊 КЛИНЧ') + '</h2>' +
     '<div class="sub">' + (game === 'mma'
       ? 'Полный бой: стойка, проход в ноги, клинч, партер и приёмы. У каждого бойца свои характеристики.'
-      : 'Чистый бокс в стойке — правила прежние.') + '</div><div class="spacer"></div>' +
+      : 'Бой в стойке: руки, ноги, травмы и сотрясения.') + '</div><div class="spacer"></div>' +
     '<button class="btn gold big" data-go="opp-cpu">🤖 ПРОТИВ CPU</button>' +
     '<div class="lvl"><span>уровень</span>' + ['easy', 'mid', 'hard'].map(function(l){
       return '<button class="btn lv' + (botLevel === l ? ' on' : '') + '" data-bot="' + l + '">' + LVL_NAME[l] + '</button>';
@@ -7138,7 +7395,7 @@ function screenHandoff(){
 
 function actBtn(id, wide, off){
   var a = ACT[id];
-  var hint = off ? 'нечем дышать' : a.hint;
+  var hint = off || a.hint;
   var inner = wide
     ? '<span class="em">' + a.em + '</span><span class="col"><span class="t">' + a.name + '</span><span class="s">' + hint + '</span></span>'
     : '<span class="em">' + a.em + '</span><span class="t">' + a.name + '</span><span class="s">' + hint + '</span>';
@@ -7187,31 +7444,33 @@ function screenChoose(){
   var wd = me.winded;
   if(wd) warn += '<div class="card"><div class="warnline">🫁 Удар в печень — дыхание перехватило. ' +
                  'В этом раунде не закрыться и не отойти, только нырок или атака.</div></div>';
-  if(me.rocked) warn += '<div class="card"><div class="warnline">😵‍💫 Ты поплыл. В этом раунде ты получаешь в полтора раза больше ' +
-                 'и бьёшь слабее — раунд надо пережить.</div></div>';
-  if(game === 'mma' && F[1 - active].rocked)
+  if(me.rocked) warn += '<div class="card"><div class="warnline">😵‍💫 Сотрясение: ноги не держат. Получаешь ' + (game === 'mma' ? 'в полтора раза' : 'на четверть') +
+                 ' больше, бьёшь слабее — раунд надо пережить.</div></div>';
+  if(F[1 - active].rocked)
     warn += '<div class="card"><div class="warnline">🎯 ' + F[1 - active].ico + ' ' + F[1 - active].name +
-            ' поплыл — сейчас он ломается легче всего. Момент для тяжёлого.</div></div>';
+            ' поплыл: сейчас твой удар больнее на ' + (game === 'mma' ? 45 : 25) + '%.</div></div>';
+  warn += injCard(me.inj);
   if(game === 'mma') return screenChooseMMA(me, warn);
+  var can = legal(active);
+  function btn(id){ return actBtn(id, false, can.indexOf(id) < 0 ? (me.rocked && DAZE_OFF[id] ? 'ноги не держат' : 'нечем дышать') : ''); }
   return '<h2>' + me.ico + ' ' + me.name + ', ТВОЙ ХОД</h2>' + warn +
-    '<div class="hdr">Атака</div><div class="grid">' + actBtn('jab') + actBtn('hook') + actBtn('uppercut') +
-      actBtn('kick') + actBtn('spin') + actBtn('cross') + '</div>' +
-    '<div class="hdr">Защита</div><div class="grid">' + actBtn('block', false, wd) +
-      actBtn('bblock', false, wd) + actBtn('slip') + actBtn('step', false, wd) + '</div>';
+    '<div class="hdr">Атака</div><div class="grid">' + ['jab', 'hook', 'uppercut', 'kick', 'spin', 'cross'].map(btn).join('') + '</div>' +
+    '<div class="hdr">Защита</div><div class="grid">' + ['block', 'bblock', 'slip', 'step'].map(btn).join('') + '</div>';
 }
 
 function screenLevel(){
   var a = ACT[pendLevel];
-  var dh = a.dmg, db = Math.round(a.dmg * BODY_DMG), col = active === 0 ? 'blue' : 'red';
+  var m = injMul(active, {id:pendLevel === 'spin' ? 'spinLand' : pendLevel}) * (F[active].rocked ? (game === 'mma' ? ROCK_DEAL : DAZE_DEAL) : 1);
+  var dh = Math.round(a.dmg * m), db = Math.round(Math.round(a.dmg * BODY_DMG) * m), col = active === 0 ? 'blue' : 'red';
   return '<h2>' + a.em + ' ' + a.name.toUpperCase() + '<br>КУДА БЬЁШЬ?</h2>' +
     '<div class="sub">' + (pendLevel === 'uppercut'
-      ? 'В голову — гасится высоким блоком и нырком. В корпус — проходит сквозь высокий блок, нырнувшего ловит с надбавкой. Промах дорого стоит.'
+      ? 'Ловит присевшего: в полтора раза больнее и в голову, и в корпус. Высокий блок гасит удар в голову, блок корпуса — в корпус; о блок можно разбить кисть.'
       : pendLevel === 'hook'
       ? 'В голову — высокий блок гасит лишь половину, нырок уводит целиком. В корпус — блок корпуса гасит лишь половину, нырок не спасает.'
       : pendLevel === 'kick'
-      ? 'В голову — высокий блок гасит только половину, нырок уводит из-под ноги. В корпус — проходит сквозь высокий блок, нырнувшего ловит с надбавкой.'
+      ? 'В голову — высокий блок гасит только половину, нырок уводит из-под ноги. В корпус — проходит сквозь высокий блок, нырнувшего ловит с надбавкой. В правильный блок — ушиб голени, ушибленной ногой — перелом. Оба бьют ногой в один уровень — голень в голень, и у одного может сломаться нога.'
       : pendLevel === 'spin'
-      ? 'Прилетит в следующем раунде, но соперник не узнает куда. В голову спасает только нырок, в корпус — только блок корпуса; нырнувшего в корпус ловит с надбавкой.'
+      ? 'Прилетит в следующем раунде, но соперник не узнает куда. В голову спасает только нырок, в корпус — только блок корпуса; нырнувшего в корпус ловит с надбавкой. В правильный блок — ушиб голени.'
       : 'В голову — блок гасит почти всё, но треть доходит; нырок уводит целиком. В корпус — то же с блоком корпуса. По замаху соперника бьёт вдвое.') + '</div>' +
     '<button class="btn ' + col + ' big" data-lvl="head">В ГОЛОВУ<br><span class="s">' + dh + ' урона</span></button>' +
     '<button class="btn ' + col + ' big" data-lvl="body">В КОРПУС<br><span class="s">' + db +
@@ -7239,11 +7498,13 @@ function resRow(i, rec, full){
   else if(o.endure){ why = 'Терпит приём — сустав выдержал, но это стоило ' + o.self + ' здоровья.';
                      badge = '<span class="hit half">−' + o.self + '</span>'; }
   else if(o.type === 'def'){ why = 'Уходит в защиту — ' + ACT[c.id].hint + '.'; }
-  else if(o.type === 'windup'){ why = 'Замах. Удар прилетит в следующем раунде.'; badge = '<span class="hit half">⚡</span>'; }
+  else if(o.clash){ why = 'Голень в голень: удары столкнулись, досталось обоим.'; badge = '<span class="hit half">−' + o.dmg + '</span>'; }
+  else if(o.type === 'windup'){ why = o.spoiled ? 'Замах сорван: пропустил и поплыл.' : 'Замах. Удар прилетит в следующем раунде.'; badge = '<span class="hit half">⚡</span>'; }
   else if(o.dmg === 0){ why = 'Мимо: ' + o.why + '.'; badge = '<span class="hit zero">0</span>'; }
   else { why = (o.mult < 1 ? 'Частично: ' : 'Попал: ') + o.why + '.';
          badge = '<span class="hit' + (o.mult < 1 ? ' half' : '') + '">−' + o.dmg + '</span>'; }
   if(o.tired) why += ' <span style="color:var(--warn)">Выдохся — урон на треть меньше.</span>';
+  var wn = woundNews(i, rec); if(wn) why += '<div class="warnline" style="margin-top:3px">' + wn.replace(/(^|· )(\S+ )(\S)/g, function(m, a, b, c){ return a + b + c.toUpperCase(); }) + '</div>';
   return '<div class="res ' + F[i].cls + '"><div class="top"><span class="who">' + F[i].ico + ' ' +
     F[i].name + ' — ' + label(c) + '</span>' + (full ? badge : '') + '</div>' +
     (full ? '<div class="why">' + why + '</div>' : '') + '</div>';
@@ -7262,7 +7523,8 @@ function screenReveal(){
 
 function winTitle(i){ return F[i].ico + ' ' + F[i].name + ' ПОБЕДИЛ'; }
 function verdict(){
-  var a = F[0].hp, b = F[1].hp;
+  var a = F[0].hp, b = F[1].hp, lr = bouts.length ? bouts[bouts.length - 1] : null, q = lr && lr.broke && lr.broke.why ? lr.broke : null;
+  if(q) return {t:winTitle(1 - q.i), s:(q.why === 'clash' ? 'Голень в голень: у ' : 'Ударил голенью в блок: у ') + F[q.i].ico + ' ' + F[q.i].name + ' перелом ноги. Бой остановлен в раунде ' + round + '.'};
   if(F[0].broke) return {t:winTitle(1), s:'Перелом ' + (F[0].broke === 'leg' ? 'ноги' : 'руки') + ' в раунде ' + round + '. ' + F[0].ico + ' ' + F[0].name + ' не успел постучать, бой остановлен.'};
   if(F[1].broke) return {t:winTitle(0), s:'Перелом ' + (F[1].broke === 'leg' ? 'ноги' : 'руки') + ' в раунде ' + round + '. ' + F[1].ico + ' ' + F[1].name + ' не успел постучать, бой остановлен.'};
   if(F[0].tap) return {t:winTitle(1), s:'Сдача болевым в раунде ' + round + '. ' + F[0].ico + ' ' + F[0].name + ' постучал.'};
@@ -7437,7 +7699,7 @@ function screenReplay(){
    переменной AC, поэтому их же можно отрендерить в OfflineAudioContext
    и проверить измерениями.
    ========================================================================= */
-var AC = null, master = null, noiseBuf = null, crowdGain = null, muted = false;
+var AC = null, muff = null, master = null, noiseBuf = null, crowdGain = null, muted = false;
 
 function audioSetup(ctx){
   AC = ctx; noiseBuf = null;
@@ -7446,7 +7708,8 @@ function audioSetup(ctx){
   var comp = AC.createDynamicsCompressor();      // страховка от перегруза на динамике телефона
   comp.threshold.value = -10; comp.knee.value = 8; comp.ratio.value = 8;
   comp.attack.value = .003; comp.release.value = .18;
-  master.connect(comp); comp.connect(AC.destination);
+  muff = AC.createBiquadFilter(); muff.type = 'lowpass'; muff.frequency.value = 20000; muff.Q.value = .5;   // уши: в сотрясение глохнут
+  master.connect(muff); muff.connect(comp); comp.connect(AC.destination);
   musBus = AC.createGain(); musBus.gain.value = MUS_VOL; musBus.connect(master);
   musDecode();
   crowdStart();
@@ -7633,6 +7896,15 @@ function sndMat(){                                 // ладонь по наст
   var t = AC.currentTime;
   tone('sine', 155, 62, t, .09, .5);
   hiss('lowpass', 950, 300, t, .07, .42, .8);
+}
+function sndMuffle(k){                            // звук под водой и тонкий звон в ушах
+  if(!AC || !muff || muted) return;
+  var t = AC.currentTime + .05, q = muff.frequency;
+  q.cancelScheduledValues(t); q.setValueAtTime(20000, t);
+  q.exponentialRampToValueAtTime(lerp1(1400, 380, k), t + .09);
+  q.setValueAtTime(lerp1(1400, 380, k), t + .25 + .55 * k);
+  q.exponentialRampToValueAtTime(20000, t + .7 + 1.1 * k);
+  tone('sine', 3150, 3080, t, 1.1 * k + .3, .035 * k, muff.context.destination);
 }
 function sndSnap(){                                // перелом: хруст и надлом
   if(!AC) return;
@@ -7948,7 +8220,7 @@ function careerScore(){
      и быть впереди. Двойной нокаут и ничья лестницу не двигают — иначе бой,
      где игрок сам упал, засчитывался бы пройденным. */
   var st = careerLoad(), a = F[0].hp, o = F[1].hp;
-  var won = a > 0 && (o <= 0 || a > o);
+  var won = !F[0].ko && a > 0 && (F[1].ko || o <= 0 || a > o);      // с переломом проигрывают и при большем здоровье
   if(won){
     st.wins++; st.stage = Math.min(CAREER.length, careerFoe + 1);
     st.hp = clamp(F[0].hp + Math.round((MAX_HP - F[0].hp) * .5), CAREER_FLOOR, MAX_HP);
@@ -7983,7 +8255,7 @@ function botExchange(mine, his){
     var c = ch[i], A = ACT[c.id];
     if(A.kind !== 'attack' || c.id === 'cross' || c.id === 'spin') continue;
     var r = resolve(c, ch[1 - i]);
-    dmg[i] = Math.round(dmgOf(c) * (tired[i] ? TIRED_MULT : 1) * r.mult);
+    dmg[i] = Math.round(dmgOf(c) * (tired[i] ? TIRED_MULT : 1) * injMul(i, c) * (F[i].rocked ? DAZE_DEAL : 1) * (F[1 - i].rocked ? DAZE_TAKE : 1) * r.mult);
   }
   return {dealt:dmg[1], taken:dmg[0]};
 }
@@ -8015,6 +8287,7 @@ function botChooseHard(noise){
         v += dist[j].p * val;
       }
       v -= ACT[id].st * (meTired ? .35 : .12);          // выносливость — тоже ресурс
+      if(F[1].inj.shin && (id === 'kick' || id === 'spin')) v -= 5;      // ушибленной ногой в блок — риск перелома
       if(hardLast === id) v -= HARD_REPEAT;             // не долбить одно и то же
       v += (Math.random() - .5) * noise;                // крошечный шум: не быть часами
       cands.push({c:c, v:v});
@@ -8089,6 +8362,11 @@ function botChoose(){
   var w = {jabH:20, jabB:14, upH:10, upB:7, hookH:9, hookB:6, kickH:7, kickB:6, spinH:4, spinB:4, cross:7,
            block:12, bblock:10, slip:12, step:8};
   if(me.winded){ w.block = 0; w.bblock = 0; w.step = 0; w.slip *= 1.8; }   // дышать нечем — не закрыться
+  if(me.rocked){ w.kickH = w.kickB = w.spinH = w.spinB = w.cross = w.slip = 0; w.block *= 1.8; w.step *= 1.6; }   // качает — закрыться и пережить
+  if(me.inj.shin){ w.kickH *= .4; w.kickB *= .4; w.spinH *= .5; w.spinB *= .5; }
+  if(me.inj.hand[0]){ w.jabH *= .6; w.jabB *= .6; w.hookH *= .4; w.hookB *= .4; }
+  if(me.inj.hand[1]){ w.upH *= .4; w.upB *= .4; w.cross *= .4; }
+  if(op.rocked && !tiredMe){ w.upH *= 1.5; w.hookH *= 1.5; w.kickH *= 1.3; }                       // соперника качает — добивать
   if(tiredMe){                                     // свои удары всё равно бьют на треть слабее — беречь силы
     w.jabH *= .5; w.jabB *= .5; w.upH *= .4; w.upB *= .4; w.hookH *= .5; w.hookB *= .5; w.cross *= .25;
     w.kickH *= .15; w.kickB *= .15;                // нога дороже всего, на нуле её не бросают
@@ -8260,7 +8538,7 @@ function rewatchRound(){
     B[i].tired = rec.before.st[i] < LOW_ST;
     B[i].winded = !!rec.before.winded[i];
     B[i].rocked = !!(rec.before.rocked && rec.before.rocked[i]);
-    disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i];
+    disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i]; disp[i].inj = rec.before.inj && rec.before.inj[i];
   }
   if(rec.mma) setRP(rec.before.pos, rec.before.top, rec.before.sub);
   for(i = 0; i < 14; i++){ driveIdle(); settle(1 / 60); }
@@ -8303,7 +8581,7 @@ function replayNext(){
     B[i].tired = rec.before.st[i] < LOW_ST;
     B[i].winded = !!rec.before.winded[i];
     B[i].rocked = !!(rec.before.rocked && rec.before.rocked[i]);
-    disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i];
+    disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i]; disp[i].inj = rec.before.inj && rec.before.inj[i];
   }
   if(rec.mma) setRP(rec.before.pos, rec.before.top, rec.before.sub);
   /* Никакого досаживания в стойку: бойцы продолжают из той позы, в которой их
@@ -8382,7 +8660,7 @@ P.addEventListener('click', function(ev){
     render(); return;
   }
   if(go === 'shared'){                              // присланный код — сразу в повтор
-    if(loadCode(sharedCode)){ resetRing(); replayStart(); } else { sharedCode = null; render(); }
+    if(loadCode(sharedCode)){ resetRing(); replayStart(); } else { oldCode = /^KL1\./.test(sharedCode || ''); sharedCode = null; render(); }
     return;
   }
   if(go === 'share'){ fightShare(t); return; }
@@ -8419,7 +8697,7 @@ function resetRing(){
   setRP(GR ? GR.pos : 'stand', GR ? GR.top : -1, GR ? GR.sub : null);
   clearTimeout(rpTimer); clearTimeout(openT); replay = null; paused = false;
   seq = null; animating = false; skipEl.classList.add('off'); musicStop();
-  clearPops(); parts.length = 0; rays.length = 0; cams.length = 0; conf.length = 0; winFx = 0; freeze = 0; slowT = 0; shake = 0; flashA = 0;
+  clearPops(); parts.length = 0; rays.length = 0; cams.length = 0; conf.length = 0; winFx = 0; freeze = 0; slowT = 0; dazeT = 0; shake = 0; flashA = 0;
   dark = 0; darkT = 0; cineT = 0; cineFollow = -1; koCardT = 0; lb = 0; cut = null; cutQ = null;
   for(var i = 0; i < 2; i++){ B[i].reset(); B[i].gh = []; B[i].win = null; B[i].mood = 0; }
   ragResetAll();
