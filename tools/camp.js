@@ -32,7 +32,7 @@ const N = +process.argv[3] || 700;
       let w = 0, n = 0, hp = 0, inj = 0, tries = 0; const HIT = ['jab', 'hook', 'uppercut', 'kick', 'cross'];
       while(n < N && tries++ < N * 6){ const st0 = {hp:100, inj:injNew(), tr:{}, seen:0}; if(!fight(k - 1, st0)) continue;
         const st = {hp:clamp(F[0].hp + Math.round((MAX_HP - F[0].hp) * .5), CAREER_FLOOR, MAX_HP), inj:injCopy(F[0].inj), tr:{}, seen:0}; st.inj.head = st.inj.body = 0; hp += st.hp; inj += injKeys(st.inj).length;
-        if(how === 'heal'){ st.hp = 100; st.inj = injNew(); } if(how === 'train') st.tr = {[HIT[n % HIT.length]]:1}; if(how === 'study') st.seen = 1;
+        if(how === 'heal'){ st.hp = Math.min(100, st.hp + CAMP_HEAL); st.inj = injNew(); } if(how === 'train') st.tr = {[HIT[n % HIT.length]]:1}; if(how === 'study') st.seen = 1;
         n++; if(fight(k, st)) w++; }
       return {w:100 * w / n, hp:hp / n, inj:inj / n, n};
     }, [k, how, N]); await p.close(); return r; };
@@ -47,6 +47,6 @@ const N = +process.argv[3] || 700;
   say(avg.heal - avg.none >= HURT, 'здоровье и травмы стоят ' + (avg.heal - avg.none).toFixed(1) + ' пункта (порог ' + HURT + ')');
   for(const h of ['heal', 'train', 'study']) say(avg[h] - avg.none >= GAIN, h + ' поднимает шансы на ' + (avg[h] - avg.none).toFixed(1) + ' (порог ' + GAIN + ')');
   const o = [avg.heal, avg.train, avg.study].sort((a, c) => c - a); say(o[0] - o[1] <= DOMIN, 'лучший выбор впереди второго на ' + (o[0] - o[1]).toFixed(1) + ' (порог ' + DOMIN + ')');
-  console.log('лучший выбор по соперникам: ' + JSON.stringify(best)); say(!errs.length, 'ошибок нет ' + (errs[0] || ''));
+  say(Object.keys(best).length > 1, 'лучший выбор у разных соперников разный: ' + JSON.stringify(best)); say(!errs.length, 'ошибок нет ' + (errs[0] || ''));
   await b.close(); console.log(bad ? '✖ выбор между боями: провалов ' + bad : '✔ выбор между боями: каждый чего-то стоит'); process.exit(bad ? 1 : 0);
 })();

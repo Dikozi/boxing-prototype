@@ -16,6 +16,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
                ['нога/гол',{id:'kick',lvl:'head'}],['нога/корп',{id:'kick',lvl:'body'}],
                ['вертушка/гол',{id:'spin',lvl:'head'}],['вертушка/корп',{id:'spin',lvl:'body'}],
                ['кросс',{id:'cross'}]];
+    const SER=[['двойка',{id:'duo'}],['связка',{id:'mix'}]];
     const DEF=[['блок',{id:'block'}],['блок корп',{id:'bblock'}],['нырок',{id:'slip'}],['шаг',{id:'step'}]];
     const ALL=ATK.concat(DEF);
     function fight(a,bq,seed){
@@ -31,14 +32,15 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
       if(F[1].hp<=0) return 1; if(F[0].hp<=0) return 0;
       return F[0].hp>F[1].hp ? 1 : (F[0].hp<F[1].hp ? 0 : .5);
     }
-    const N=12, res={};
-    for(const [na,sa] of ALL){
+    const N=12, table=set=>{ const res={}; for(const [na,sa] of set){
       let pts=0, games=0;
-      for(const [nb,sb] of ALL){ if(na===nb) continue;
+      for(const [nb,sb] of set){ if(na===nb) continue;
         for(let s=0;s<N;s++){ pts+=fight(sa,sb,1000+s*37); games++; } }
       res[na]=+(pts/games).toFixed(3);
-    }
-    return {res, атак:ATK.length};
+    } return res; };
+    /* Старые удары меряются в своём прежнем поле и с прежним порогом: серии не
+       имеют права изменить их отношения. Серии — в общем поле, где они есть. */
+    return {res:table(ALL), full:table(ALL.concat(SER)), атак:ATK.length};
   });
   const rows=Object.entries(r.res).sort((a,c)=>c[1]-a[1]);
   console.log('доля очков: 1.0 — обыгрывает всех, 0.0 — проигрывает всем');
@@ -47,7 +49,12 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   const A=Object.entries(r.res).filter(([k])=>!/^блок|^нырок|^шаг/.test(k)).map(x=>x[1]);
   const lo=Math.min(...A), hi=Math.max(...A);
   console.log('атаки: худшая', lo.toFixed(3), 'лучшая', hi.toFixed(3), 'разброс', (hi-lo).toFixed(3));
-  const ok = lo >= .28 && (hi - lo) <= .55;
+  /* Серия — сильный ход, но не лучший: в общем поле не слабее половины и не
+     сильнее лучшего одиночного удара. */
+  const f=r.full, one=Math.max(...Object.entries(f).filter(([k])=>!/^блок|^нырок|^шаг|^двойка|^связка/.test(k)).map(x=>x[1])), ser=[f['двойка'], f['связка']];
+  console.log('серии в общем поле: двойка', ser[0], 'связка', ser[1], 'лучший одиночный', one);
+  const okS = ser.every(v=>v>=.5 && v<=one-.03);
+  const ok = lo >= .28 && (hi - lo) <= .55 && okS;
   console.log(ok ? '✔ баланс: у каждой атаки есть своя ниша, разброс в пределах'
                  : '✖ баланс: атака без ниши или слишком широкий разброс', ' ошибок:', errs.length, errs.slice(0,2));
   await b.close();
