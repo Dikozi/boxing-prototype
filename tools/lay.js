@@ -57,6 +57,26 @@ const FILE = 'file://' + require('path').resolve(__dirname, '..', 'index.html');
                 (errs.length?'  ОШИБКИ '+errs.join('|'):''));
     await p.close();
   }
+  /* СЧЁТ: полоса и кнопка целиком на экране без прокрутки, лежащий — в кадре.
+     Один упал и упали оба, лёжа на боку телефона тоже. */
+  await Promise.all([...VPS.slice(0,5),[844,390,'телефон на боку']].map(async ([w,h,nm])=>{
+    const p = await (await b.newContext({viewport:{width:w,height:h}})).newPage(), errs=[]; p.on('pageerror',e=>errs.push(''+e));
+    await p.goto(FILE); await p.waitForTimeout(200);
+    for(const both of [0,1]){
+      await p.evaluate(both=>{ seq=null; game='klinch'; mode='pvp'; beginFight(); cutStart=(id,q)=>{ if(q&&q.then) q.then(); }; F[0].hp=9; if(both) F[1].hp=9; rngS=fightSeed=5; round=3;
+        choices=[both?{id:'hook',lvl:'head'}:{id:'jab',lvl:'body'},{id:'hook',lvl:'head'}]; resolveRound(); phase='reveal'; revealDone=false; render(); runRound(lastRec,()=>{}); }, both);
+      await p.waitForTimeout(150); await p.evaluate(()=>skipSeq());
+      await p.waitForFunction(()=>seq&&seq.cnt&&seq.cnt.t>300,null,{timeout:20000}); await p.waitForTimeout(250);
+      const r = await p.evaluate(()=>{ const q=[...document.querySelectorAll('[data-rise],.kst')].map(e=>e.getBoundingClientRect()), P=document.getElementById('panel'), R=ring.getBoundingClientRect();
+        const xs=[]; for(const z of B) if(z.down){ const J=z.drawJ||z.J; for(const a of [J.head,J.arms[0].hand,J.arms[1].hand,J.legs[0].foot,J.legs[1].foot]) xs.push(toScreen(a.x,a.y).x); }
+        return {n:document.querySelectorAll('button[data-rise]').length, вне:q.filter(z=>z.bottom>innerHeight+.5||(z.top<R.bottom-1&&z.left<R.right-1)||z.right>innerWidth+.5||z.left<-.5).length, низкая:q.filter(z=>z.height<20).length,
+          прокрутка:P.scrollHeight>P.clientHeight+1||document.documentElement.scrollWidth>innerWidth, край:Math.round(Math.min(Math.min(...xs),VW-Math.max(...xs))), ринг:Math.round(R.height)}; });
+      const ok = r.n===1+both && !r.вне && !r.низкая && !r.прокрутка && r.край>=4 && r.ринг>=110 && !errs.length; if(!ok) bad++;
+      console.log((ok?'✔':'✖')+` счёт ${nm} ${w}x${h}, ${both?'упали оба':'упал один'}: ${JSON.stringify(r)}`+(errs[0]||''));
+      if(process.env.SHOT) await p.screenshot({path:process.env.SHOT+w+'-'+both+'.png'});
+    }
+    await p.close();
+  }));
   /* Смена размера сцены (прячется адресная строка) не даёт чёрного кадра.
      Свой наблюдатель зарегистрирован позже игрового, поэтому видит холст
      ровно таким, каким его покажут: после отрисовки и после подгонки. */

@@ -30,6 +30,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
           const bid = choices[1] && choices[1].id;
           if(bid){ (mix[lvl] || (mix[lvl]={}))[bid] = ((mix[lvl]||{})[bid]||0)+1; }
           resolveRound(); rounds++;
+          if(onCount(lastRec)) applyRise(lastRec, [lastRec.fell[0] && lcg()<(lastRec.kdN[0]===1?.75:.5) ? 6 : 0, lastRec.fell[1] ? riseCpu(lastRec) : 0]);   // счёт: игрок встаёт как в замере count.js
         }
         const w = F[1].ko || F[1].hp<=0 ? 0 : (F[0].ko || F[0].hp<=0 ? 1 : (F[0].hp>F[1].hp ? 0 : 1));
         if(w===0){ wins++; if(F[1].ko||F[1].hp<=0) koW++; }

@@ -48,7 +48,7 @@ const LIM = {                    // [от, до]
     const M = 2000, S = {любая:0, перелом:0, кисть:0, голень:0, рёбра:0, глаз:0, поплыл:0, раундов:0};
     for(let n = 0; n < M; n++){ game = 'klinch'; mode = 'cpu'; botLevel = 'mid'; newFight();
       for(round = 1; round <= MAX_ROUNDS && !isOver(); round++){ choices = [F[0].pending || botRandomLegal(0), F[1].pending]; if(!choices[1]) choices[1] = botChoose();
-        resolveRound(); S.раундов++; if(lastRec.rocked[0]) S.поплыл++; if(lastRec.rocked[1]) S.поплыл++; }
+        resolveRound(); if(onCount(lastRec)) applyRise(lastRec, [lastRec.fell[0] && Math.random() < (lastRec.kdN[0] === 1 ? .75 : .5) ? 6 : 0, lastRec.fell[1] ? riseCpu(lastRec) : 0]); S.раундов++; if(lastRec.rocked[0]) S.поплыл++; if(lastRec.rocked[1]) S.поплыл++; }
       const I = [F[0].inj, F[1].inj], any = f => I.some(f) ? 1 : 0, bk = F[0].broke || F[1].broke ? 1 : 0;
       const h = any(q => q.hand[0] || q.hand[1]), s = any(q => q.shin), rb = any(q => q.ribs), e = any(q => q.eye);
       S.перелом += bk; S.кисть += h; S.голень += s; S.рёбра += rb; S.глаз += e; S.любая += bk || h || s || rb || e ? 1 : 0; }
