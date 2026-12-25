@@ -7045,7 +7045,7 @@ function bodyStep(b, dt){
    гонг, на счёт и в конце, а на размен уходит: удар ничто не заслоняет.
    Стоит в глубине (REF_Z), поэтому бойцы всегда перед ним.
    ========================================================================= */
-var REF_Z = -11, REF_V = 84, REF_HOME = 96, RAISE_MS = 2100;
+var REF_Z = -11, REF_V = 84, REF_HOME = 96, RAISE_MS = 2100, REF_WAIT = 900;
 function refCan(){ return r3d && !g3fail; }
 function refHalf(){ return VW / viewSc() / 2; }
 function refSeen(){ return REF.st.on && refCan() && Math.abs(REF.base - viewCx()) < refHalf() + 13; }
@@ -7097,7 +7097,7 @@ function refWalk(dt){
     for(k = 0; k < 2; k++) e[k] = Math.abs(want(k) - S.f[k]); k = e[0] >= e[1] ? 0 : 1;
     if(e[k] > (S.v ? 4 : 2.2)) w = S.sw = {k:k, x0:S.f[k], t:0, T:clamp(15 / Math.max(40, Math.abs(S.v)), .13, .3)};
   }
-  if(w){ w.t += dt / w.T; var u = clamp(w.t, 0, 1), q = u * u * (3 - 2 * u); S.f[w.k] = w.x0 + (want(w.k) + S.v * .1 - w.x0) * q; S.h = 5 * Math.sin(u * Math.PI); S.ph += dt / w.T * .5; }
+  if(w){ w.t += dt / w.T; var u = clamp(w.t, 0, 1), q = u * u * (3 - 2 * u); if(u < .55 || w.x1 == null) w.x1 = want(w.k) + S.v * (.1 + (1 - u) * w.T); S.f[w.k] = w.x0 + (w.x1 - w.x0) * q; S.h = 5 * Math.sin(u * Math.PI); S.ph += dt / w.T * .5; }
   for(k = 0; k < 2; k++){ b.foot[k].reset(S.f[k]); b.footY[k].reset(FLOOR - (w && w.k === k ? S.h : 0)); }
   b.hx.set(b.base, 420, 40); b.hy.set(HIP_Y - .4 - (w ? .18 * S.h : 0) + Math.min(2.4, Math.abs(S.v) * .02), 220, 26);
   if(w && w.t >= 1) S.sw = null;
@@ -7190,7 +7190,11 @@ function cntStep(raw){
   var c = seq.cnt, dt = raw * (c.fast && !c.me ? 3 : 1), n, i, w, left = false, b;
   c.nt += dt;
   if(c.done == null){
-    c.t += dt; n = Math.floor(c.t / c.tick) + 1;
+    /* первая цифра ждёт судью: тело успокаивается в разное время, а идёт он
+       одинаково — без этого он начинал считать за полринга от лежащего */
+    if(c.t + dt >= 0 && !c.n && REF.st.on && Math.abs(REF.st.x - REF.base) > 8 && (c.hold = (c.hold || 0) + dt) < REF_WAIT) c.t = -1;
+    else c.t += dt;
+    n = Math.floor(c.t / c.tick) + 1;
     if(c.t >= 0 && n > c.n){ c.n = n; c.nt = 0; sndCount(n); crowdCheer(.25 + n * .05); }
   } else c.dt += dt;
   for(i = 0; i < 2; i++) if((w = c.who[i])){
@@ -8404,12 +8408,12 @@ var CAREER = [
    weak:'Почти всегда целит в голову. Ныряй или держи высокий блок и отвечай контратакой.',
    st:{w:{jabH:8, hookH:9, upH:3, cross:6, jabB:-9, upB:-9, hookB:-9, kickB:-9, kickH:-4, spinH:-8, spinB:-10, block:-13, bblock:-14, slip:-14, step:-15, duo:5, mix:-12},
        pose:{h0:[3, 6], h1:[1, 7], lean:.12, hip:1, bob:1}},
-   sk:{look:mkLook({chest:1.17, waist:1.38, neck:1.38, arm:1.28, leg:1.26, mus:.5, belly:2.2, head:1, jaw:.75, chin:.35, nose:.45, brow:.5, hair:'flat', beard:'stache', ink:1}), skin:'#c08a63', skinL:'#e4b58c', hair:'#241309', crop:1, tk:'#9c1f1a', trunk:'#4a1010', trunkL:'#ff8a7a'}},
+   sk:{look:mkLook({chest:1.17, waist:1.44, neck:1.38, arm:1.26, leg:1.30, mus:.5, belly:2.5, head:1, jaw:.75, chin:.35, nose:.45, brow:.5, hair:'flat', beard:'stache', ink:1}), skin:'#c08a63', skinL:'#e4b58c', hair:'#241309', crop:1, tk:'#9c1f1a', trunk:'#4a1010', trunkL:'#ff8a7a'}},
   {n:'БАРРАКУДА', ico:'🦈', lvl:'mid', say:'Закрывается, ждёт ошибку и наказывает кроссом.',
    weak:'Живёт замахом на кросс. Прямой в голову по замаху бьёт вдвое.',
    st:{w:{cross:15, block:6, bblock:3, step:2, jabH:-4, jabB:-4, kickH:-6, kickB:-6, spinH:-9, spinB:-9, hookB:-4, upB:-4, duo:2, mix:-6},
        pose:{h0:[0, 13], h1:[-1, -1], lean:-.10, hip:0, bob:.6}},
-   sk:{look:mkLook({chest:.93, waist:.80, neck:.90, arm:.87, leg:.87, mus:1.6, head:.99, jaw:-.1, chin:.25, nose:.1, cheek:.9, brow:.3, hair:'rows', beard:'goat', ink:2}), skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, tk:'#0c5f66', trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
+   sk:{look:mkLook({chest:.90, waist:.77, neck:.86, arm:.83, leg:.82, mus:1.6, head:.99, jaw:-.1, chin:.25, nose:.1, cheek:.9, brow:.3, hair:'rows', beard:'goat', ink:2}), skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, tk:'#0c5f66', trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
   {n:'ГРАНИТ',    ico:'🗿', lvl:'mid', say:'Держит удар, прячет голову и выматывает корпусом.',
    weak:'Голова в перчатках, корпус открыт. Бей в корпус и закрывай свой.',
    st:{chin:.25, w:{hookB:10, upB:8, kickB:6, jabB:6, block:9, bblock:-9, slip:-14, step:-6, jabH:-7, hookH:-7, upH:-7, kickH:-9, cross:-5, spinH:-9, spinB:-2, duo:-10, mix:-10},
@@ -8418,7 +8422,7 @@ var CAREER = [
   {n:'КОВАЧ',     ico:'👑', lvl:'hard', say:'Чемпион. Запоминает твои ходы и готовит ответ.',
    weak:'Верит трём твоим последним ходам. Покажи удар в голову — он нырнёт под апперкот; покажи апперкот — закроется, и корпус открыт.',
    st:{temp:3, reads:3, ctr:24, w:{spinH:-14, spinB:-8, cross:-12}, pose:{h0:[5, -1], h1:[1, -1], lean:0, hip:-.6, bob:1.3}},
-   sk:{look:mkLook({chest:1.07, waist:.98, neck:1.15, arm:1.09, leg:1.03, mus:1.3, head:1, jaw:.35, chin:.3, nose:.3, crook:1, cheek:.3, brow:.7, hair:'back', beard:'trim', ink:4, scar:1}), skin:'#c39a78', skinL:'#e8cbaa', hair:'#6e7280', crop:0, tk:'#121317', trunk:'#4a3c08', trunkL:'#ffd257'}}
+   sk:{look:mkLook({chest:1.05, waist:.96, neck:1.13, arm:1.07, leg:1.01, mus:1.3, head:1, jaw:.35, chin:.3, nose:.3, crook:1, cheek:.3, brow:.7, hair:'back', beard:'trim', ink:4, scar:1}), skin:'#c39a78', skinL:'#e8cbaa', hair:'#6e7280', crop:0, tk:'#121317', trunk:'#4a3c08', trunkL:'#ffd257'}}
 ];
 var CAREER_FLOOR = 45;              // ниже этого на следующий бой не выходят
 var careerOn = false, careerFoe = 0, careerScored = false;
