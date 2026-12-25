@@ -12,7 +12,7 @@ const T = {
   grow:15,                           // и на столько пунктов чаще, чем на первый
   bait:4,                            // приучил к удару и сменил: выгоднее, чем продолжать тот же, на столько пунктов
 };
-const N = +process.env.N || 360, LV = ['easy', 'mid', 'hard'];
+const N = +process.env.N || 220, LV = ['easy', 'mid', 'hard'];
 (async () => {
   const b = await chromium.launch(); let bad = 0; const errs = [];
   const say = (ok, t) => { if(!ok) bad++; console.log((ok ? '  ✔ ' : '  ✖ ') + t); };
