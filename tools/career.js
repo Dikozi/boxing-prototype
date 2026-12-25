@@ -7,8 +7,12 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(''+e));
   await p.goto(FILE);
   const out=[];
-  // проходим лестницу: игрок бьёт всегда, бот как есть; смотрим перенос здоровья
-  for(let fight=0; fight<6; fight++){
+  // проходим лестницу: игрок знает слабое место, бот как есть; смотрим перенос здоровья.
+  // Одним прямым в голову лестницу не пройти: первый же соперник от него ныряет.
+  await p.evaluate(()=>{ let s=20; Math.random=()=>{ s=(s+0x6D2B79F5)|0; let t=Math.imul(s^(s>>>15),1|s); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; };
+    window.PLAY=k=>{ const at=(id,lvl)=>legal(0).includes(id)?(lvl?{id,lvl}:{id}):{id:'jab',lvl:lvl||'head'}, r=Math.random();
+      return k===0 ? at('uppercut',r<.5?'head':'body') : F[0].ctr ? at('uppercut',k===3?'body':'head') : F[1].pending ? at('block') : k===2 ? at('jab','head') : k===3 ? at(r<.4?'bblock':'hook',r<.4?null:'body') : r<.5 ? at('slip') : at('hook','head'); }; });
+  for(let fight=0; fight<9; fight++){
     const before=await p.evaluate(()=>{ phase='start'; render(); const st=careerLoad(); return st; });
     if(before.stage>=5) break;
     await p.evaluate(()=>{ careerQuit(); phase='career'; render(); });
@@ -20,8 +24,8 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
       for(let r=round; r<=MAX_ROUNDS && !isOver(); r++){
         round=r;
         const c1=F[1].pending || botChoose();
-        const c0=F[0].pending || {id:'jab', lvl:'head'};
-        choices=[c0,c1]; resolveRound();
+        const c0=F[0].pending || PLAY(careerFoe);
+        choices=[c0,c1]; resolveRound(); if(onCount(lastRec)) applyRise(lastRec,[0,0]);
       }
       careerScore();
       const st=careerLoad();
@@ -41,6 +45,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
   for(const r of out){ if(r.после.stage < prev) monotone = false; prev = r.после.stage; }
   const ok = out.length>0 && out.every(r=>r.вышел_с>=45 && r.вышел_с<=100)
           && out.some(r=>r.вышел_с<100) && monotone
+          && prev>=2 && out.every(r=>r.после.losses===0 || r.после.seen>0)      // продвинулся, а проигрыш открыл слабое место
           && kept.stage===out[out.length-1].после.stage;
   console.log(ok?'✔ карьера: соперники разные, здоровье переносится, прогресс сохраняется'
                 :'✖ карьера: сломан перенос здоровья или прогресс', ' ошибок:', errs.length, errs.slice(0,2));
