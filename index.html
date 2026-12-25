@@ -1758,7 +1758,7 @@ function fixOver(S, T, L){
    n — откуда приходит удар (от центра цели к кулаку): x назад к бьющему,
    y вниз, z к зрителю; d — расстояние между центрами в касании.
    ========================================================================= */
-var LOOK_REF = null;                                // внешность судьи, см. REF
+var LOOK_REF = {chest:1.02, waist:1.08, neck:1.05, arm:.95, leg:.96, mus:.6, belly:.4, head:1, jaw:.1, chin:.1, nose:.2, crook:0, brow:.1, cheek:0, hair:'flat', beard:'', band:0, ink:0, scar:0};   // судья
 var CONTACT = {
   jab:       {n:[-.985, .10, .12],  d:9.7,  bd:9.6},
   hook:      {n:[-.955, .06, .25],  d:8.9,  bd:9.2, brel:[20, 110]},
@@ -1845,6 +1845,9 @@ function keepOut(ms){
 }
 
 var B = [new Boxer(0), new Boxer(1)];
+/* Третий в ринге. Ходит и машет сам, правил не знает, в разменах не участвует. */
+POS[2] = 84; var REF = new Boxer(2);
+REF.st = {on:false, m:'', t:0, x:84, ph:0, side:1, v:0, f:[84, 84], sw:null, h:0};
 
 /* --- удобные сеттеры целей --- */
 /* Механика корпуса, общая для всех действий: таз контрвращается против плеч,
@@ -2935,7 +2938,7 @@ function restoreFinish(){
   if(r.broke && !r.broke.why){ B[r.broke.i].broke = {limb:r.broke.limb, k:0}; B[r.broke.i].mood = 3; }
   else if(r.tap >= 0) B[r.tap].mood = 3;
   if(r.win){
-    B[r.win.i].win = {pose:r.win.pose, t:WIN_MS};
+    B[r.win.i].win = {pose:r.win.pose, t:refCan() ? WIN_MS + 1200 : WIN_MS};
     drawOrder = [1 - r.win.i, r.win.i];
     for(i = 0; i < 40; i++){ driveIdle(); settle(1 / 60); }
   }
@@ -2948,14 +2951,15 @@ function startWin(w){
   drawOrder = [1 - w.i, w.i];                            // победитель поверх лежащего
   darkT = 0; seqDark = 0;                                  // гаснущий после нокаута свет возвращаем
   crowdCheer(1.9); sndBell(.8); crowdRoar(WIN_MS + 1600);
-  winFx = WIN_MS + 1700; camT = 0; confT = 0;
+  winFx = WIN_MS + 1700 + (refCan() ? RAISE_MS : 0); camT = 0; confT = 0;
   spawnConfetti(26);
   cinePush(b.J.head.x, b.J.head.y - 2, 1.34, WIN_MS, w.i);
-  seqExtend(WIN_MS + 200);
+  seqExtend(WIN_MS + 200 + (refCan() ? RAISE_MS : 0));
 }
 
 function driveWin(b){
   var w = b.win, P = WIN_POSE[w.pose], id = P.id, t = w.t;
+  if(w.raised || t > WIN_MS && refCan()){ if(!w.raised) raiseStart(b); driveRaise(b, t - WIN_MS); return; }
   var f = b.face0, o = B[1 - b.i], e = clamp(t / 650, 0, 1), n;
   /* Опираемся на НАРИСОВАННЫЙ скелет лежащего, а не на его позный. Пока он
      под физикой, позный стоит в полный рост, и победитель ставил ногу на
@@ -4267,7 +4271,11 @@ var SKIN = [
   {body:'#e04150', bodyD:'#a02531', dark:'#741822', trunk:'#520f17', trunkL:'#f97d89',
    glove:'#ffbcc3', gloveD:'#dd5866', rim:'#ffc2c8', boot:'#2e080d',
    look:null, tk:null, hair:'#2b0a10', tape:'#ffe3e6', crop:1, eye:'#3a2414', beard:1,
-   skin:'#a9663c', skinL:'#dc9a63', skinD:'#4d2011', skinR:'#ff9057'}
+   skin:'#a9663c', skinL:'#dc9a63', skinD:'#4d2011', skinR:'#ff9057'},
+  {body:'#20242c', bodyD:'#14171d', dark:'#0c0e12', trunk:'#15171c', trunkL:'#b9d2ee', tk:'#181a20',
+   glove:'#e8c4a4', gloveD:'#b98e77', rim:'#cfe0f5', boot:'#07080a',
+   look:LOOK_REF, hair:'#3a2a1c', tape:'#e9edf4', crop:0, eye:'#3a2a1c', beard:0,
+   skin:'#bb8a6c', skinL:'#e2b996', skinD:'#3a2a26', skinR:'#cfd8e6'}
 ];
 
 var ring = document.getElementById('ring');
@@ -4306,7 +4314,7 @@ function viewCy(){ return STAGE_H / 2 + (camY ? camY.x : 0); }
    и камера, наведённая на точку удара, отрезала бьющему голову — ровно в тот
    миг, ради которого наезжала. За падающим (cineFollow) камера идёт как есть. */
 function cineFrame(){
-  if(cineFollow >= 0) return {x:camFx, z:cineZ};
+  if(cineFollow !== -1) return {x:camFx, z:cineZ};       // −2: точно в точку, второго бойца в кадр не тянуть
   var lo = 1e9, hi = -1e9;
   for(var i = 0; i < 2; i++){
     var J = B[i].drawJ || B[i].J, q = [J.head, J.neck, J.hip];
@@ -5426,7 +5434,7 @@ function g3Model(mma, LK){
          hump(A, 162, 9, y, 7.5, 4.5, .85) + hump(180, a, 7, y, 13, 9, -.85);                                                 // широчайшие, лопатки, трапеция, хребет
     r += hump(A, 38, 11, y, 25.2, .8, .4) + hump(A, 34, 9, y, 28.5, 2.4, .32);                                              // ключицы, грудино-ключичные
     r = r0_ + (r - r0_) * ms;
-    if(ref && y < 26.6){ r += .45; }
+    if(ref && y < 26.6) r += .45 * sstep(2, 7, y);
     var p = [Math.cos(a * DG) * r, y, Math.sin(a * DG) * r], q = [y, 0];
     if(ref && y < 26.6) q = [5, a * DG * r];
     if(y < 11.9) return {p:p, a:0, c:3, w:sstep(1, 11, y), m:ref ? M_TRIM : M_SKIN, q:q};
@@ -5440,7 +5448,7 @@ function g3Model(mma, LK){
     var rx = y > 3 ? 4.75 : prof([[-6, 1.2, 1.4], [-5, 2.8, 3.2], [-3, 4.5, 5.2], [0, 5.25, 6.3], [3, 4.95, 6.05]], y, 1),
         rz = y > 3 ? 5.85 : prof([[-6, 1.2, 1.4], [-5, 2.8, 3.2], [-3, 4.5, 5.2], [0, 5.25, 6.3], [3, 4.95, 6.05]], y, 2);
     var wl = y > 1 ? LK.waist : lerp1(LK.waist, LK.leg, sstep(1, -3, y));
-    var r = ring(a, rx, rz, 2.2) * wl + hump(a, 0, 62, y, 7.5, 4.6, .8 * LK.belly) + (y > 3 ? 0 : hump(Math.abs(a), 145, 24, y, -.5, 2.4, .45));
+    var r = ring(a, rx, rz, 2.2) * wl + hump(a, 0, 62, y, 7.5, 4.6, .8 * LK.belly) + (ref ? .5 * sstep(-2, 1, y) : 0) + (y > 3 ? 0 : hump(Math.abs(a), 145, 24, y, -.5, 2.4, .45));
     return {p:[Math.cos(a * DG) * r, y, Math.sin(a * DG) * r], a:0, c:3, w:sstep(1, 11, y) * .9, m:y > 2.7 && !ref ? M_TRIM : M_TRUNK,
             q:ref ? [5, 50] : [g3Wrap(Math.abs(a) - 90) * DG * r, y]};
   });
@@ -5556,7 +5564,7 @@ function g3Model(mma, LK){
   });
   if(ref) [1, -1].forEach(function(s_){                                            // бабочка
     surf(8, 6, true, function(u, v){ var a = u * 360, e = (v - .5) * 180, c = Math.cos(e * DG), t = .5 + .5 * Math.sin(e * DG);
-      return {p:[3.35 + Math.cos(a * DG) * c * .5, 25.3 + Math.sin(a * DG) * c * (.45 + .8 * t), s_ * (.2 + 2.3 * t)], a:1, m:M_BOOT, q:[5, 30]}; });
+      return {p:[4.5 + Math.cos(a * DG) * c * .5, 24.9 + Math.sin(a * DG) * c * (.45 + .8 * t), s_ * (.2 + 2.3 * t)], a:1, m:M_BOOT, q:[5, 30]}; });
   });
   [1, -1].forEach(function(s){
     surf(12, 10, false, function(u, v){                                            // глаз: форму века рисует шейдер по (q0, q1)
@@ -5861,13 +5869,14 @@ function g3Face(b, now){
 
 /* Своя модель у каждой внешности; строится один раз и живёт, пока боец в деле. */
 function g3MeshOf(i, key){
+  if(i === 2) key = 'box';
   var L = lookOf(i), id = key + (L === LOOK0 ? '' : ':' + (L.id || (L.id = ++G3.ids)));
   return G3.mesh[id] || (G3.mesh[id] = g3Mesh(G3.gl, g3Model(key === 'mma', L)));
 }
 function g3Draw(){
   if(!g3Init()) return false;
   var gl = G3.gl, i, now = performance.now(), mma = game === 'mma', key = mma ? 'mma' : 'box';
-  var ms = [g3MeshOf(0, key), g3MeshOf(1, key)];
+  var G = refSeen() ? [B[0], B[1], REF] : B, N = G.length, ms = G.map(function(_, q){ return g3MeshOf(q, key); });
   /* Объёмный холст живёт не выше двух пикселей на точку: на третьей плотности
      глаз разницы не видит, а вклейка дорожает вдвое. */
   var gs = Math.min(1, (g3Lite ? 1.1 : 2) / Math.max(1, DPR));
@@ -5877,8 +5886,10 @@ function g3Draw(){
      наклон EL — иначе бойцы уехали бы от брызг и надписей. */
   var k = viewSc(), pr = [2 * k / VW, 2 * (shakeX * SC - k * viewCx()) / VW, 2 * k / VH, -2 * (shakeY * SC + k * (FLOOR - viewCy())) / VH];
   var bn = [], ft = [], mx = 0;
-  for(i = 0; i < 2; i++){
-    var J = B[i].drawJ || poseOf(B[i]), q = g3Bones(J, B[i]); bn.push(q); mx += q.pelvis.o[0] / 2;
+  for(i = 0; i < N; i++){
+    var J = G[i].drawJ || poseOf(G[i]), q = g3Bones(J, G[i]); bn.push(q);
+    if(i > 1){ G3B.forEach(function(n){ q[n].o[2] += REF_Z; }); continue; }      // судья стоит за бойцами
+    mx += q.pelvis.o[0] / 2;
     ft.push(q.foot0.t, q.foot1.t);
   }
   for(i = 0; i < 2; i++){                                    // кончик удара — для следа
@@ -5895,7 +5906,7 @@ function g3Draw(){
   function fighter(P, i, mode, list){
     if(!list || !list.length) return;
     gl.useProgram(P.p);
-    var b = B[i], U = P.U, q = bn[i], m = G3.bm, j, W = q.W, h3 = b.hit3, sq = b.sq3;
+    var b = G[i], U = P.U, q = bn[i], m = G3.bm, j, W = q.W, h3 = b.hit3, sq = b.sq3;
     for(j = 0; j < 16; j++){
       var c = q[G3B[j]], sx = 1, sy = 1, sz = j === 1 ? W : 1;
       if(sq && (sq.leg ? 12 : 6) + sq.k * 3 === j && !sq.leg){      // перчатка сминается о цель
@@ -5936,7 +5947,7 @@ function g3Draw(){
   if(sh){
     gl.bindFramebuffer(gl.FRAMEBUFFER, G3.fb); gl.viewport(0, 0, G3_MAP, G3_MAP); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
-    fighter(G3.dep, 0, 1, ms[0].low); fighter(G3.dep, 1, 1, ms[1].low);
+    for(i = 0; i < N; i++) fighter(G3.dep, i, 1, ms[i].low);
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   gl.bindTexture(gl.TEXTURE_2D, G3.tx);
@@ -5949,7 +5960,7 @@ function g3Draw(){
     gl.uniform1f(fu.useSh, sh ? 1 : 0);
     gl.bindVertexArray(G3.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
   }
-  for(var kd = 0; kd < 4; kd++) for(i = 0; i < 2; i++) fighter(G3.main[kd][dirty(B[i])], i, 0, ms[i].parts[kd]);
+  for(var kd = 0; kd < 4; kd++) for(i = 0; i < N; i++) fighter(G3.main[kd][dirty(G[i])], i, 0, ms[i].parts[kd]);
   gl.bindVertexArray(null);
   return true;
 }
@@ -6677,7 +6688,7 @@ function frame(now){
     b.solve();
     b.hzUse[0] = b.hzUse[1] = b.fzUse[0] = b.fzUse[1] = 0;   // цели по глубине живут один кадр
   }
-  contactPass(); keepOut(ms);
+  contactPass(); keepOut(ms); refStep(ms);
   ghTick++;
   for(i = 0; i < 2; i++){
     var bb = B[i];
@@ -6725,9 +6736,9 @@ function frame(now){
   } else {
     cineFollow = -1;
     var mx = (B[0].J.hip.x + B[1].J.hip.x) / 2, mz = 1;
-    if((B[0].down || B[1].down) && !B[0].koWait && !B[1].koWait && !(game === 'mma' && RP.pos !== 'stand')){       // лежащий длиннее стойки: середина между тазами отрезала ему голову
+    if((B[0].down || B[1].down || REF.st.on && REF.st.m === 'raise') && !B[0].koWait && !B[1].koWait && !(game === 'mma' && RP.pos !== 'stand')){       // лежащий длиннее стойки: середина между тазами отрезала ему голову
       var l0 = 1e9, h0 = -1e9;
-      B.forEach(function(o){ var J = o.drawJ || o.J; [J.head, J.hip, J.legs[0].foot, J.legs[1].foot].forEach(function(v){ l0 = Math.min(l0, v.x - 11); h0 = Math.max(h0, v.x + 11); }); });
+      (REF.st.on && REF.st.m === 'raise' ? B.concat(REF) : B).forEach(function(o){ var J = o.drawJ || o.J; [J.head, J.hip, J.legs[0].foot, J.legs[1].foot].forEach(function(v){ l0 = Math.min(l0, v.x - 11); h0 = Math.max(h0, v.x + 11); }); });
       mx = (l0 + h0) / 2; mz = clamp(VW / SC / (h0 - l0), .66, 1);
     }
     cam.set(mx - STAGE_W / 2, mz < 1 ? 150 : 110, mz < 1 ? 23 : 20);
@@ -6876,17 +6887,139 @@ function snapEnd(rec){
   ragResetAll();
   paintHud(false);
 }
-function settle(dt){
-  for(var i = 0; i < 2; i++){
-    var b = B[i], k;
-    bodyMech(b);
-    b.hx.step(dt); b.hy.step(dt); b.lean.step(dt); b.head.step(dt); b.twist.step(dt); b.pelvis.step(dt);
-    b.bend.step(dt); b.turn3.step(dt); b.hyaw.step(dt); b.hroll.step(dt);
-    for(k = 0; k < 2; k++){ b.hand[k].x.step(dt); b.hand[k].y.step(dt); b.foot[k].step(dt); b.footY[k].step(dt);
-                            b.handZ[k].step(dt); b.footZ[k].step(dt); }
-    b.solve();
-    b.hzUse[0] = b.hzUse[1] = b.fzUse[0] = b.fzUse[1] = 0;
+function settle(dt){ for(var i = 0; i < 2; i++){ bodyMech(B[i]); bodyStep(B[i], dt); } }
+function bodyStep(b, dt){
+  var k;
+  b.hx.step(dt); b.hy.step(dt); b.lean.step(dt); b.head.step(dt); b.twist.step(dt); b.pelvis.step(dt);
+  b.bend.step(dt); b.turn3.step(dt); b.hyaw.step(dt); b.hroll.step(dt);
+  for(k = 0; k < 2; k++){ b.hand[k].x.step(dt); b.hand[k].y.step(dt); b.foot[k].step(dt); b.footY[k].step(dt);
+                          b.handZ[k].step(dt); b.footZ[k].step(dt); }
+  b.solve();
+  b.hzUse[0] = b.hzUse[1] = b.fzUse[0] = b.fzUse[1] = 0;
+}
+/* =========================================================================
+   СУДЬЯ. Рисуется только в объёме и только когда он в кадре. Выходит на
+   гонг, на счёт и в конце, а на размен уходит: удар ничто не заслоняет.
+   Стоит в глубине (REF_Z), поэтому бойцы всегда перед ним.
+   ========================================================================= */
+var REF_Z = -11, REF_V = 84, REF_HOME = 96, RAISE_MS = 2100;
+function refCan(){ return r3d && !g3fail; }
+function refHalf(){ return VW / viewSc() / 2; }
+function refSeen(){ return REF.st.on && refCan() && Math.abs(REF.base - viewCx()) < refHalf() + 13; }
+function refOff(){ REF.st.on = false; REF.st.m = ''; }
+function refAt(x, side){ REF.face0 = REF.face = side; POS[2] = x; REF.reset(); POS[2] = 84; REF.st.x = x; REF.st.on = true; REF.st.ph = 0; REF.st.v = 0; REF.st.f = [x + 5.5 * side, x - 5.5 * side]; REF.st.sw = null; REF.yawSet = null; REF.yaw = REF.yaw0 = 0; REF.yawH = null; }
+/* Чем он сейчас занят. Всё читается из сцены, своей памяти у правил нет. */
+function refMode(){
+  var w = B[0].win || B[1].win, i;
+  if(w) return w.t > WIN_MS && w.raised ? 'raise' : '';
+  if(intro) return intro.kind === 'gong' ? (intro.s < 2 ? 'wait' : intro.t - 2 * INTRO_A < (INTRO_END - 2 * INTRO_A) * .5 ? 'part' : 'go') : '';
+  if(!seq || game === 'mma' && RP.pos !== 'stand') return '';
+  if(seq.cnt) return seq.cnt.done == null ? 'count' : seq.cnt.up ? (seq.cnt.dt < 620 ? 'box' : '') : 'stop';
+  for(i = 0; i < 2; i++) if(B[i].down && seq.t > seq.imp + 500) return seq.rec.fell && seq.rec.fell[i] ? 'come' : 'stop';
+  return '';
+}
+function refStep(ms){
+  var S = REF.st, m = refCan() ? refMode() : 'none', dt = ms / 1000, i, z, b = REF;
+  if(m === 'none'){ if(S.on) refOff(); return; }
+  if(m !== S.m){
+    if(!S.on && m){
+      if(m === 'wait' || m === 'part' || m === 'go') refAt(84, 1);
+      else if(m !== 'raise'){                           // выходит из-за кадра со стороны стоящего
+        z = B[0].down && B[1].down ? -1 : B[1].down ? 1 : 0;
+        S.side = z === 1 ? 1 : z === 0 ? -1 : 1; refAt(84 - S.side * Math.min(refHalf() + 10, REF_HOME), S.side);
+      }
+    }
+    S.m = m; S.t = 0;
   }
+  if(!S.on) return;
+  S.t += ms;
+  if(m === 'come' || m === 'count' || m === 'stop' || m === 'box'){      // у ног лежащего, лицом к нему
+    if(B[0].down && B[1].down) S.x = 84;
+    else for(i = 0; i < 2; i++) if(B[i].down){ var hj = (B[i].drawJ || B[i].J).hip; S.x = hj.x - 19 * REF.face; }
+  } else if(!m || m === 'go') S.x = 84 - REF.face * Math.min(refHalf() + 40, REF_HOME);     // пятится за кадр, а в широком кадре — к канатам
+  if(m !== 'raise') refWalk(dt); else { b.hx.set(b.base, 140, 22); }
+  driveRef(m, S.t);
+  if(dt > 0){ bodyStep(b, dt); b.breath += dt * 1.9; }
+  b.yaw0 += ((b.yawSet || 0) - b.yaw0) * (1 - Math.exp(-dt * 9)); b.yaw = b.yaw0; b.yawH = b.yawHS == null ? null : b.yaw0 * b.yawHS; b.drawJ = null;
+  if(!m && Math.abs(b.base - viewCx()) > refHalf() + 9) refOff();
+}
+/* Походка: стопа стоит, где поставлена, пока тело не ушло от неё; тогда она
+   переносится дугой на новое место. Скользить нечему. */
+function refWalk(dt){
+  var b = REF, S = b.st, dx = S.x - b.base, vm = REF_V * (Math.abs(dx) > 60 ? 1.35 : 1), k, w = S.sw, e = [0, 0];
+  S.v += (clamp(dx * 5, -vm, vm) - S.v) * (1 - Math.exp(-dt * 9)); if(Math.abs(dx) < .3 && Math.abs(S.v) < 3) S.v = 0;
+  b.base += S.v * dt;
+  function want(k){ return b.base + (k ? -5.5 : 5.5) * b.face + S.v * .11; }
+  if(!w){
+    for(k = 0; k < 2; k++) e[k] = Math.abs(want(k) - S.f[k]); k = e[0] >= e[1] ? 0 : 1;
+    if(e[k] > (S.v ? 4 : 2.2)) w = S.sw = {k:k, x0:S.f[k], t:0, T:clamp(15 / Math.max(40, Math.abs(S.v)), .13, .3)};
+  }
+  if(w){ w.t += dt / w.T; var u = clamp(w.t, 0, 1), q = u * u * (3 - 2 * u); S.f[w.k] = w.x0 + (want(w.k) + S.v * .1 - w.x0) * q; S.h = 5 * Math.sin(u * Math.PI); S.ph += dt / w.T * .5; }
+  for(k = 0; k < 2; k++){ b.foot[k].reset(S.f[k]); b.footY[k].reset(FLOOR - (w && w.k === k ? S.h : 0)); }
+  b.hx.set(b.base, 420, 40); b.hy.set(HIP_Y - .4 - (w ? .18 * S.h : 0) + Math.min(2.4, Math.abs(S.v) * .02), 220, 26);
+  if(w && w.t >= 1) S.sw = null;
+}
+function driveRef(m, t){
+  var b = REF, f = b.face, n, u, w, a, i;
+  b.twist.set(0, 170, 24); b.turn3.set(.12, 120, 20); b.head.set(0, 200, 20); b.bend.set(.02, 150, 22); b.lean.set(clamp(REF.st.v / 420, -.12, .12), 140, 22);
+  b.yawSet = -.35 * f; b.yawHS = null; b.mood = 0; n = b.J.neck;
+  if(m === 'wait' || m === 'part'){                 // между бойцами: ладонь к каждому
+    b.yawSet = -1.5 * f; u = m === 'part' ? sstep(0, 260, t) : 0;
+    handTo(b, 0, n.x + (3 + 1 * u) * f, n.y + 18 - 15 * u, 190, 24); handTo(b, 1, n.x + (3 + 1 * u) * f, n.y + 18 - 15 * u, 190, 24);
+    handToZ(b, 0, 7 + 14 * u, 190, 24); handToZ(b, 1, -7 - 14 * u, 190, 24); return;
+  }
+  if(m === 'go' || m === 'box'){                    // «Бой!»: руки сходятся, и он отступает
+    b.yawSet = (m === 'go' ? -1.1 * (1 - sstep(200, 700, t)) - .3 : -.9) * f; w = sstep(20, 170, t); a = sstep(330, 600, t);
+    handTo(b, 0, n.x + (12 - 5 * a) * f, n.y + 3 + 13 * a, 300, 28); handTo(b, 1, n.x + (12 - 6 * a) * f, n.y + 4 + 13 * a, 300, 28);
+    handToZ(b, 0, 17 - 15 * w + 3 * a, 300, 28); handToZ(b, 1, -17 + 15 * w - 3 * a, 300, 28); return;
+  }
+  if(m === 'count'){                                // счёт: рука падает на каждую цифру
+    var c = seq.cnt, q = c.t < 0 ? 0 : c.nt / c.tick; w = c.t < 0 ? 0 : Math.max(1 - sstep(.22, .66, q), sstep(.86, 1, q));
+    b.yawSet = -.55 * f; b.lean.set(.34, 120, 21); b.bend.set(.22, 140, 22); b.head.set(.22, 180, 20); b.hy.set(HIP_Y + 4.5, 160, 23);
+    handTo(b, 0, n.x + (9 + 7 * w) * f, n.y - 19 + 32 * w, 420, 34); handToZ(b, 0, 7, 240, 26);
+    handTo(b, 1, n.x + 5 * f, n.y + 17, 170, 24); return;
+  }
+  if(m === 'stop'){                                 // «Всё!»: крест-накрест над головой
+    b.yawSet = -1.35 * f; w = Math.sin(t / 95); u = sstep(0, 220, t);
+    handTo(b, 0, n.x + 4 * f, n.y + 14 - 34 * u, 260, 27); handTo(b, 1, n.x + 5 * f, n.y + 14 - 34 * u, 260, 27);
+    handToZ(b, 0, 6 + 7 * w * u, 420, 34); handToZ(b, 1, -6 - 7 * w * u, 420, 34); return;
+  }
+  if(m === 'raise'){ var wn = B[0].win ? B[0] : B[1]; refHold(wn); return; }
+  u = Math.sin(REF.st.ph * 6.283);                  // просто идёт
+  handTo(b, 0, n.x + (3 + 5 * u) * f, n.y + 21, 190, 24); handTo(b, 1, n.x + (3 - 5 * u) * f, n.y + 21, 190, 24);
+}
+/* Конец боя: склейка, победитель лицом к залу, судья поднимает его руку. */
+function raiseStart(b){
+  var f = b.face0, x = POS[b.i], i;
+  b.win.raised = true; b.face = f; b.base = x; b.turned = 0; b.flexA = b.flexL = null; b.away = null; b.mood = 2;
+  b.hx.reset(x); b.hy.reset(HIP_Y); b.lean.reset(0); b.bend.reset(0); b.twist.reset(0); b.pelvis.reset(0); b.head.reset(0); b.turn3.reset(0);
+  refAt(x - 17 * f, f); REF.st.m = 'raise'; REF.st.t = 0;
+  for(i = 0; i < 2; i++){ b.foot[i].reset(x); b.footY[i].reset(FLOOR); REF.foot[i].reset(REF.base); }
+  b.yaw0 = b.yawSet = -1.5 * f; REF.yaw0 = REF.yawSet = -1.5 * f;
+  for(i = 0; i < 40; i++){ driveRaise(b, 0); bodyStep(b, 1 / 60); refHold(b); bodyStep(REF, 1 / 60); }
+  if(b.win.t > WIN_MS + 1000) return;                 // сцену восстановили — без камеры и шума
+  if(!RM){ dark = .85; cinePush(x - 8.5 * f, 34, Math.min(1.36, VW / SC / 58, VH / SC / 86), RAISE_MS - 300, -2); }
+  crowdCheer(1.9);
+}
+function driveRaise(b, t){
+  var f = b.face0, n, e = sstep(260, 760, t), sh = e * Math.sin(t / 170) * sstep(760, 900, t) * (1 - sstep(1500, 2000, t));
+  b.face = f; b.yawSet = -1.5 * f; b.yawHS = -1.3 * f; b.mood = 2;
+  b.hx.set(b.base, 140, 22); b.hy.set(HIP_Y - 1 + Math.sin(t / 430) * .5, 150, 22); b.lean.set(-.04, 130, 20); b.bend.set(-.08, 150, 22); b.turn3.set(0, 120, 20); b.head.set(-.14 * e, 180, 18); b.twist.set(0, 170, 24);
+  n = b.J.neck;
+  handTo(b, 0, n.x + (5 - 3 * e) * f, n.y + 13 - (35 + 1.6 * sh) * e, 210, 25); handToZ(b, 0, 7 + 4.5 * e, 210, 25);
+  handTo(b, 1, n.x + 7 * f, n.y + 15, 190, 24); handToZ(b, 1, -9, 190, 24);
+  for(var k = 0; k < 2; k++){ footToXY(b, k, b.base + (k ? -1 : 1) * f, FLOOR, 160, 23); footToZ(b, k, k ? -6 : 6, 160, 23); }
+}
+/* Рука судьи — на запястье победителя, где бы оно ни было. */
+function refHold(wn){
+  var b = REF, f = b.face, n = b.J.neck, A = wn.J.arms[0], h = A.hand, k;
+  b.yawSet = -1.5 * f; b.yawHS = null; b.hy.set(HIP_Y - .6, 150, 22); b.lean.set(0, 140, 22); b.bend.set(0, 150, 22); b.head.set(-.08, 180, 18); b.turn3.set(0, 120, 20);
+  var piv = function(o){ return o.J.legs[0].foot.x; }, cw = Math.cos(wn.yaw0), sw = Math.sin(wn.yaw0), wx = (h.x + (A.el.x - h.x) * .38) - piv(wn), wz = (h.z || 0) + ((A.el.z || 0) - (h.z || 0)) * .38;
+  var X = piv(wn) + wx * cw + wz * sw, Z = wz * cw - wx * sw - REF_Z, Y = h.y + (A.el.y - h.y) * .38;
+  var cr = Math.cos(b.yaw0), sr = Math.sin(b.yaw0), lx = X - piv(b);
+  handTo(b, 1, piv(b) + lx * cr - Z * sr, Y, 900, 60); handToZ(b, 1, Z * cr + lx * sr, 900, 60);
+  handTo(b, 0, n.x + 4 * f, n.y + 20, 170, 24); handToZ(b, 0, 8, 170, 24);
+  for(k = 0; k < 2; k++){ footToXY(b, k, b.base + (k ? -1 : 1) * f, FLOOR, 200, 26); footToZ(b, k, k ? -5 : 5, 200, 26); }
 }
 /* =========================================================================
    СЧЁТ. Идёт внутри размена: seq.hold не даёт ему кончиться, seq.cnt — сам
@@ -8655,8 +8788,8 @@ function resetRing(){
   clearTimeout(rpTimer); clearTimeout(openT); replay = null; paused = false;
   seq = null; animating = false; skipEl.classList.add('off'); musicStop();
   clearPops(); parts.length = 0; rays.length = 0; cams.length = 0; conf.length = 0; winFx = 0; freeze = 0; slowT = 0; dazeT = 0; shake = 0; flashA = 0;
-  dark = 0; darkT = 0; cineT = 0; cineFollow = -1; koCardT = 0; lb = 0; intro = null;
-  for(var i = 0; i < 2; i++){ B[i].reset(); B[i].gh = []; B[i].win = null; B[i].mood = 0; }
+  dark = 0; darkT = 0; cineT = 0; cineFollow = -1; koCardT = 0; lb = 0; intro = null; refOff();
+  for(var i = 0; i < 2; i++){ B[i].reset(); B[i].yawSet = null; B[i].gh = []; B[i].win = null; B[i].mood = 0; }
   ragResetAll();
 }
 
