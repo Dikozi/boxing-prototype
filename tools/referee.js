@@ -6,6 +6,7 @@ const FILE = 'file://' + require('path').resolve(__dirname, '..', 'index.html');
 const GRIP = 3.2;        // от ладони судьи до руки победителя
 const OVER = 7;          // насколько поднятая перчатка выше головы
 const SLIP = 1.3;        // опорная стопа за кадр, единиц
+const SKIP = 36;         // кадров от пропуска до первой цифры: полсекунды паузы и всё
 const BODY = 3.2;        // голова за кадр: не телепортируется
 (async () => {
   const b = await chromium.launch(); let bad = 0; const errs = [];
@@ -36,6 +37,9 @@ const BODY = 3.2;        // голова за кадр: не телепорти�
       let lo = 0, was = -1; g = 0; while(seq.cnt && seq.cnt.done == null && g++ < 1500){ const n0 = seq.cnt.n; adv(1); if(!seq.cnt) break; const y = REF.J.arms[0].hand.y - REF.J.neck.y;
         if(y > 6 && was !== seq.cnt.n){ was = seq.cnt.n; out.count.beats++; } if(y < -10) lo++; out.count.n = seq.cnt.n; } out.count.up = lo;
       g = 0; while(seq && g++ < 900) adv(1); adv(150); out.after = refSeen() ? REF.base : 0;
+      /* пропустил сцену — судья уже у лежащего, и счёт его не ждёт */
+      resetRing(); adv(5); playRound(rec('crossLand', 50, {hp:[100, 0], ko:[false, true], fell:[false, true], kdN:[0, 1], winded:[false, false]}), () => {}); adv(10); skipSeq(); g = 0; while(seq.cnt && !seq.cnt.n && g++ < 300) adv(1);
+      out.skip = {n:g, dx:Math.abs(REF.base - (B[1].drawJ || B[1].J).hip.x)}; g = 0; while(seq && g++ < 900) adv(1); adv(30);
       /* нокаут и поднятая рука */
       const w = rec('crossLand', 50, {hp:[100, 0], ko:[false, true], win:{i:0, pose:4}}); let ended = false; playRound(w, () => { ended = true; }); g = 0; let stop = 0; while(!B[0].win && g++ < 900){ adv(1); if(REF.st.on && REF.st.m === 'stop') stop++; } out.stop = stop;
       g = 0; while(B[0].win && B[0].win.t < WIN_MS + 1500 && g++ < 900) adv(1);
@@ -51,6 +55,7 @@ const BODY = 3.2;        // голова за кадр: не телепорти�
     say(r.gong.m === 'part' && r.gong.seen && Math.abs(r.gong.x - 84) < 4 && Math.min(...r.gong.reach) >= 10, 'гонг: стоит между бойцами (x ' + r.gong.x.toFixed(0) + '), руки в стороны на ' + r.gong.reach.map(v => v.toFixed(0)).join(' и '));
     say(r.gone || r.clear > 45, 'к первому удару ' + (r.gone ? 'его в кадре нет' : 'отошёл на ' + r.clear.toFixed(0)));
     say(r.count.seen && r.count.dx < 30 && r.count.dx > 6, 'счёт: стоит у лежащего, от таза ' + r.count.dx.toFixed(0));
+    say(r.skip.n <= SKIP && r.skip.dx < 30, 'пропуск сцены: первая цифра через ' + r.skip.n + ' кадров (порог ' + SKIP + '), судья от таза ' + r.skip.dx.toFixed(0));
     say(r.count.beats === r.count.n && r.count.n === 6 && r.count.up >= 4 * r.count.n, 'счёт: цифр ' + r.count.n + ', взмахов ' + r.count.beats);
     say(!r.after || Math.abs(r.after - 84) > 80, 'после счёта ' + (r.after ? 'стоит у канатов (x ' + r.after.toFixed(0) + ')' : 'ушёл из кадра'));
     say(r.stop > 20, 'нокаут без счёта: останавливает бой, кадров ' + r.stop);

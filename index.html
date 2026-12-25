@@ -7051,6 +7051,12 @@ function refHalf(){ return VW / viewSc() / 2; }
 function refSeen(){ return REF.st.on && refCan() && Math.abs(REF.base - viewCx()) < refHalf() + 13; }
 function refOff(){ REF.st.on = false; REF.st.m = ''; }
 function refAt(x, side){ REF.face0 = REF.face = side; POS[2] = x; REF.reset(); POS[2] = 84; REF.st.x = x; REF.st.on = true; REF.st.ph = 0; REF.st.v = 0; REF.st.f = [x + 5.5 * side, x - 5.5 * side]; REF.st.sw = null; REF.yawSet = null; REF.yaw = REF.yaw0 = 0; REF.yawH = null; }
+/* Сцену пропустили: он сразу у лежащего, идти уже некогда. */
+function refSkip(){
+  if(!refCan()) return;
+  var two = B[0].down && B[1].down, i = B[1].down ? 1 : 0, side = i && !two ? 1 : -1;
+  refAt(two ? 84 : (B[i].drawJ || B[i].J).hip.x - 19 * side, side); REF.st.side = side; REF.st.m = 'count'; REF.st.t = 0;
+}
 /* Чем он сейчас занят. Всё читается из сцены, своей памяти у правил нет. */
 function refMode(){
   var w = B[0].win || B[1].win, i;
@@ -7284,7 +7290,7 @@ function skipSeq(){
     if(!seq.cnt){
       snapEnd(kr); if(!seq.hit) for(var mk = 0; mk < 2; mk++) B[mk].marks = marksUpTo(mk, bouts.indexOf(kr) + 1);
       seq.hit = seq.swung = seq.koDone = seq.hold = true; seq.t = Math.max(seq.t, seq.imp + 1000);
-      cntStart();
+      cntStart(); refSkip();
     } else if(!seq.cnt.me) seq.cnt.fast = true;     // свой подъём ловит pointerdown: click опаздывает на длину касания
     return;
   }
@@ -8413,7 +8419,7 @@ var CAREER = [
    weak:'Живёт замахом на кросс. Прямой в голову по замаху бьёт вдвое.',
    st:{w:{cross:15, block:6, bblock:3, step:2, jabH:-4, jabB:-4, kickH:-6, kickB:-6, spinH:-9, spinB:-9, hookB:-4, upB:-4, duo:2, mix:-6},
        pose:{h0:[0, 13], h1:[-1, -1], lean:-.10, hip:0, bob:.6}},
-   sk:{look:mkLook({chest:.90, waist:.77, neck:.86, arm:.83, leg:.82, mus:1.6, head:.99, jaw:-.1, chin:.25, nose:.1, cheek:.9, brow:.3, hair:'rows', beard:'goat', ink:2}), skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, tk:'#0c5f66', trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
+   sk:{look:mkLook({chest:.915, waist:.785, neck:.88, arm:.85, leg:.845, mus:1.6, head:.99, jaw:-.1, chin:.25, nose:.1, cheek:.9, brow:.3, hair:'rows', beard:'goat', ink:2}), skin:'#8f5a2f', skinL:'#c98d54', hair:'#0d0906', crop:0, tk:'#0c5f66', trunk:'#0f3a3a', trunkL:'#5ce0d0'}},
   {n:'ГРАНИТ',    ico:'🗿', lvl:'mid', say:'Держит удар, прячет голову и выматывает корпусом.',
    weak:'Голова в перчатках, корпус открыт. Бей в корпус и закрывай свой.',
    st:{chin:.25, w:{hookB:10, upB:8, kickB:6, jabB:6, block:9, bblock:-9, slip:-14, step:-6, jabH:-7, hookH:-7, upH:-7, kickH:-9, cross:-5, spinH:-9, spinB:-2, duo:-10, mix:-10},

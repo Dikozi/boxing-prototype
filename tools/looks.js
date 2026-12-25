@@ -29,13 +29,13 @@ const JUMP = 2.2;         // на сколько единиц трибуна п�
       for(const c of CAREER){ const L = c.sk.look; SKIN[1].look = L;
         out.girth.push([c.n, +(front(L) - h0 - girth(1, true)).toFixed(2), +(4.35 * (L.waist - 1) + .8 * L.belly * .75 - girth(1, false)).toFixed(2)]); }
       G3L = LOOK0; SKIN[1].look = null;
-      /* Одна поза у всех: разница только во внешности. Случай выключен — иначе замер гуляет на полпроцента. */
-      Math.random = () => .5; const T0 = performance.now(); performance.now = () => T0;
-      game = 'box'; mode = 'pvp'; phase = 'reveal'; revealDone = false; render(); ring.classList.add('full'); fitCanvas();
+      /* Одна поза у всех: разница только во внешности. Случай, часы, дыхание и разворот ринга выключены — иначе замер гуляет на процент. */
+      Math.random = () => .5; const T0 = 5000; performance.now = () => T0;
+      game = 'box'; mode = 'pvp'; phase = 'reveal'; revealDone = false; render(); ring.style.transition = 'none'; ring.classList.add('full'); void ring.offsetHeight; fitCanvas();
       const shots = []; const c2 = document.createElement('canvas'), q = c2.getContext('2d', {willReadFrequently:true});
       for(let k = 0; k < N; k++){
         careerSkin(k); newFight(); resetRing(); careerOn = false; for(let i = 0; i < 60; i++){ driveIdle(1000); B[1].step && B[1].step(1 / 60); }
-        B[0].reset(); B[1].reset(); B[0].mirror = 0; zoomS.x = zoomS.t = 1.2; cam.x = cam.t = 0; camY.x = camY.t = 0; shakeX = shakeY = 0;
+        B[0].reset(); B[1].reset(); B[0].breath = B[1].breath = 0; B[0].mirror = 0; zoomS.x = zoomS.t = 1.2; cam.x = cam.t = 0; camY.x = camY.t = 0; shakeX = shakeY = 0;
         g3Draw(); c2.width = G3.c.width; c2.height = G3.c.height; q.clearRect(0, 0, c2.width, c2.height); q.drawImage(G3.c, 0, 0);
         const J = poseOf(B[1]), s = viewSc() * G3.c.width / VW, X = x => c2.width / 2 + (x - viewCx()) * s, Y = y => c2.height / 2 + (y - viewCy()) * s;
         const x0 = Math.max(0, X(J.hip.x - 24) | 0), w = Math.min(c2.width - x0, 48 * s | 0), y0 = Math.max(0, Y(20) | 0), hh = Math.min(c2.height - y0, 80 * s | 0);
