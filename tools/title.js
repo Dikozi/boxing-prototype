@@ -23,7 +23,7 @@ const N = +process.env.N || 240;
     window.KEYH = [() => F[0].ctr ? at('uppercut', 'body') : at('block'), () => at('jab', 'head'), () => at('hook', 'body'), () => F[0].ctr ? at('hook', 'head') : at('block'),
       () => F[1].pending ? at('block') : at('jab', 'head'), () => F[0].ctr ? at('hook', 'head') : at('step')];
     /* know — игрок знает слабое место и половину ходов делает по нему */
-    window.wise = k => F[1].pending ? at('block') : F[0].ctr ? at(R() < .5 ? 'hook' : 'uppercut', R() < .7 ? 'head' : 'body') : at(['hook', 'uppercut', 'jab', 'kick'][(k + (R() < .3 ? 1 : 0)) % 4], R() < .65 ? 'head' : 'body');
+    window.wise = k => F[1].wind > 0 && F[0].hp > F[1].hp && R() < .7 ? at('step') : F[1].pending ? at('block') : F[0].ctr ? at(R() < .5 ? 'hook' : 'uppercut', R() < .7 ? 'head' : 'body') : at(['hook', 'uppercut', 'jab', 'kick'][(k + (R() < .3 ? 1 : 0)) % 4], R() < .65 ? 'head' : 'body');
     /* wis — играет с головой: меняет удары и закрывается от замаха, а не жмёт наугад */
     window.fight = (foe, st, know, cnt, wis) => { careerOn = true; careerFoe = foe.k; careerDef = foe.def ? foe : null; game = 'klinch'; mode = 'cpu'; botLevel = foe.lvl; newFight(); F[0].hp = st.hp; F[0].inj = injCopy(st.inj); F[0].tr = st.tr; F[1].tr = foe.tr || null; const TR = Object.keys(st.tr);
       for(round = 1; round <= MAX_ROUNDS && !isOver(); round++){ choices = [F[0].pending || null, F[1].pending || null]; if(!choices[1]){ choices[1] = botChoose(); if(cnt){ const q = choices[1].id + (choices[1].lvl ? '/' + choices[1].lvl : ''); cnt[q] = (cnt[q] || 0) + 1; } }
