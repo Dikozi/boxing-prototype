@@ -872,7 +872,7 @@ function riseCpu(rec){
   return Math.random() < p ? 5 + (Math.random() * 5 | 0) : 0;
 }
 function newFight(){
-  hardLast = null;                    // память повтора живёт внутри боя
+  hardLast = null; ruleV = RULES;     // память повтора живёт внутри боя
   F = [
     {i:0, name:'СИНИЙ', cls:'b', ico:'🔵', hp:MAX_HP, st:MAX_ST, pending:null, winded:false, rocked:false, ko:false, tap:false},
     {i:1, name:(mode === 'cpu' ? 'CPU' : 'КРАСНЫЙ'), cls:'r', ico:'🔴', hp:MAX_HP, st:MAX_ST, pending:null, winded:false, rocked:false, ko:false, tap:false}
@@ -991,13 +991,18 @@ function label(c){
    после перезагрузки и код боя, которым можно поделиться. Бот и выбор
    архетипа CPU остаются на Math.random(): их решения попадают в код явно. */
 var fightSeed = 0, rngS = 0;
+/* Версия правил. Бой, записанный раньше, доигрывается и показывается по своим
+   правилам: номер стоит в коде боя (KL3 — до контратаки в ММА и второго
+   дыхания). Новое правило обязано спрашивать ruleV, иначе старая ссылка
+   покажет другой бой. */
+var RULES = 4, ruleV = RULES;
 function rng(){
   rngS = (rngS + 0x6D2B79F5) | 0;
   var t = Math.imul(rngS ^ (rngS >>> 15), 1 | rngS);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-/* Код боя: KL3.<k|m><c|p>.<архетип0>.<архетип1>.<зерно36>.<ходы>; ход —
+/* Код боя: KL<правила>.<k|m><c|p>.<архетип0>.<архетип1>.<зерно36>.<ходы>; ход —
    индекс действия в CODE_IDS двумя знаками base36 и уровень h/b/-.
    Список — литерал, чтобы новые действия не сдвигали старые коды. */
 var CODE_IDS = ['jab', 'uppercut', 'kick', 'spin', 'spinLand', 'cross', 'block', 'bblock', 'slip', 'step', 'crossLand', 'shoot', 'clinchIn', 'sprawl', 'cpunch', 'cknee', 'throw', 'frame', 'breakout', 'gpunch', 'gbody', 'pass', 'kimura', 'leglock', 'hold', 'sweep', 'standup', 'gblock', 'tri', 'upkick', 'elbow', 'sbody', 'tomount', 'takeback', 'armbar', 'reguard', 'pound', 'bridge', 'toguard', 'rnc', 'bpunch', 'hooks', 'shed', 'neckdef', 'spinout', 'cinch', 'release', 'endure', 'escape', 'hook', 'duo', 'mix'];
@@ -1009,12 +1014,12 @@ function codeOf(){
     return (k < 36 ? '0' : '') + k.toString(36) + (c.lvl === 'head' ? 'h' : (c.lvl === 'body' ? 'b' : '-'));
   }).join(''); }).join('');
   var up = bouts.map(function(r, n){ return r.rise && (r.rise[0] || r.rise[1]) ? n.toString(36) + r.rise[0] + r.rise[1] : ''; }).join('');   // кто встал на счёт: раунд и число
-  return 'KL3.' + (game === 'mma' ? 'm' : 'k') + (mode === 'cpu' ? 'c' : 'p') + '.' + pick[0] + '.' + pick[1] +
+  return 'KL' + ruleV + '.' + (game === 'mma' ? 'm' : 'k') + (mode === 'cpu' ? 'c' : 'p') + '.' + pick[0] + '.' + pick[1] +
          '.' + (fightSeed >>> 0).toString(36) + '.' + rounds + (up ? '.' + up : '');
 }
 function parseCode(str){
-  var m = /^KL3\.([km])([cp])\.([a-z]+)\.([a-z]+)\.([0-9a-z]+)\.([0-9a-z\-hb]*)(?:\.((?:[0-9a-z][03-9][03-9])+))?$/.exec((str || '').trim());
-  if(!m || m[6].length % 6) return null;
+  var m = /^KL([34])\.([km])([cp])\.([a-z]+)\.([a-z]+)\.([0-9a-z]+)\.([0-9a-z\-hb]*)(?:\.((?:[0-9a-z][03-9][03-9])+))?$/.exec((str || '').trim());
+  if(!m) return null; var ver = +m[1]; m.splice(1, 1); if(m[6].length % 6) return null;
   var rounds = [], t = m[6], i, k;
   for(i = 0; i < t.length; i += 6){
     var ch = [];
@@ -1026,7 +1031,7 @@ function parseCode(str){
     rounds.push(ch);
   }
   var rise = {}; for(i = 0; m[7] && i < m[7].length; i += 3) rise[parseInt(m[7].charAt(i), 36)] = [+m[7].charAt(i + 1), +m[7].charAt(i + 2)];
-  return {game:m[1] === 'm' ? 'mma' : 'klinch', mode:m[2] === 'c' ? 'cpu' : 'pvp', pick:[m[3], m[4]],
+  return {ver:ver, game:m[1] === 'm' ? 'mma' : 'klinch', mode:m[2] === 'c' ? 'cpu' : 'pvp', pick:[m[3], m[4]],
           seed:parseInt(m[5], 36) | 0, rounds:rounds, rise:rise};
 }
 /* Восстановить бой из кода: те же ходы, то же зерно — те же записи. */
@@ -1034,7 +1039,7 @@ function loadCode(str){
   var c = parseCode(str); if(!c || !archOf(c.pick[0]) || !archOf(c.pick[1])) return false;
   game = c.game; mode = c.mode; pick = [c.pick[0], c.pick[1]];
   newFight();
-  fightSeed = c.seed; rngS = c.seed;
+  fightSeed = c.seed; rngS = c.seed; ruleV = c.ver;
   for(var r = 0; r < c.rounds.length; r++){
     round = r + 1; choices = c.rounds[r];
     resolveRound();
@@ -1056,7 +1061,7 @@ function fightSave(){
   } catch(e){}
 }
 /* Бой по прежним правилам (KL1, KL2) доиграть нельзя: те же ходы дали бы другой исход. */
-function fightSaved(){ try { var s = localStorage.getItem('klinch.fight'); return s && s.indexOf('KL3.') === 0 ? s : null; } catch(e){ return null; } }
+function fightSaved(){ try { var s = localStorage.getItem('klinch.fight'); return s && /^KL[34]\./.test(s) ? s : null; } catch(e){ return null; } }
 function fightShare(btn){
   var code = codeOf(), web = location.protocol === 'http:' || location.protocol === 'https:';
   var url = web ? location.origin + location.pathname + '#f=' + encodeURIComponent(code) : code;
@@ -1387,11 +1392,12 @@ function tryGrap(i, out){
   o.ok = true; return o;
 }
 
+var simOn = false;
 function resolveRoundMMA(){
   var i, g = GR;
   var before = {hp:[F[0].hp, F[1].hp], st:[F[0].st, F[1].st],
                 pending:[F[0].pending, F[1].pending], winded:[F[0].winded, F[1].winded],
-                rocked:[F[0].rocked, F[1].rocked], inj:[injCopy(F[0].inj), injCopy(F[1].inj)],
+                rocked:[F[0].rocked, F[1].rocked], ctr:[!!F[0].ctr, !!F[1].ctr], inj:[injCopy(F[0].inj), injCopy(F[1].inj)],
                 pos:g.pos, top:g.top, ctrl:g.ctrl,
                 sub:g.sub ? {by:g.sub.by, kind:g.sub.kind, tight:g.sub.tight} : null,
                 turned:[g.turned[0], g.turned[1]]};
@@ -1407,11 +1413,14 @@ function resolveRoundMMA(){
     out[i] = {type:'atk',
               dmg:Math.round(dmgOf(mine) * dmgMul(i) * takeMul(1 - i) * (tired[i] ? TIRED_MULT : 1)
                              * (before.rocked[i] ? ROCK_DEAL : 1)
-                             * (before.rocked[1 - i] ? ROCK_TAKE : 1) * injMul(i, mine) * r.mult),
+                             * (before.rocked[1 - i] ? ROCK_TAKE : 1) * injMul(i, mine) * ctrMul(i, mine, r.mult)),
               mult:r.mult, why:r.why, tired:tired[i], onRocked:before.rocked[1 - i]};
     if(r.clash){ out[i].clash = true; out[i].dmg = Math.min(out[i].dmg, F[1 - i].hp - 1); }
     if(r.blind) out[i].blind = true;
+    if(ctrHit(i, mine) && out[i].dmg > 0 && !r.clash) out[i].ctr = true;
   }
+  for(i = 0; i < 2; i++)                            // контратака пришла первой — ответный удар сбит
+    if(out[i].ctr && !out[1-i].ctr && out[1-i].type === 'atk' && out[1-i].dmg > 0){ cutHits(out[1-i], CTR_STOP, CTR_STOP); out[1-i].late = true; }
 
   /* --- 2. Приёмы. Если оба лезут в борьбу — один встречный бросок решает,
          чья попытка вообще состоится. Это та инициатива, которой в боксе нет:
@@ -1520,15 +1529,18 @@ function resolveRoundMMA(){
     F[i].rocked = rock[i];                 // держится ровно один следующий раунд
     if(rock[i] && F[i].pending){ F[i].pending = null; out[i].spoiled = true; }
     if(F[i].hp <= 0) F[i].ko = true;
+    F[i].ctr = ruleV > 3 && before.pos === 'stand' && g.pos === 'stand' && !F[i].ko && !F[i].rocked && !F[i].winded &&
+               (ctrEarn(choices[i], choices[1-i], out[1-i]) || choices[i].id === 'sprawl' && out[1-i].type === 'grap' && !out[1-i].ok);
   }
   if(W.broke){ F[W.broke.i].ko = true; F[W.broke.i].broke = 'leg'; }
   if(tapped >= 0){ F[tapped].ko = true;
                    if(broke) F[tapped].broke = broke.limb; else F[tapped].tap = true; }
 
+  if(simOn) return;                       // бот прикидывает размен на копиях — записи и журнала нет
   lastRec = {round:round, mma:true, choices:[choices[0], choices[1]], out:out, tired:tired,
              before:before, hp:[F[0].hp, F[1].hp], st:[F[0].st, F[1].st],
              winded:[F[0].winded, F[1].winded], rocked:[F[0].rocked, F[1].rocked],
-             ko:[F[0].ko, F[1].ko],
+             ko:[F[0].ko, F[1].ko], ctr:[F[0].ctr, F[1].ctr],
              after:{pos:g.pos, top:g.top, ctrl:g.ctrl,
                     sub:g.sub ? {by:g.sub.by, kind:g.sub.kind, tight:g.sub.tight} : null},
              tap:tapped, broke:broke, inj:[injCopy(F[0].inj), injCopy(F[1].inj)], hurts:W.list};
@@ -7481,6 +7493,8 @@ function screenStart(){
       '🤼 <span class="k">Гард</span> — сверху бьёшь и проходишь, снизу выходишь, встаёшь или ловишь треугольник.<br>' +
       '↔️ <span class="k">Сайд-контроль</span> → <span class="k">маунт</span> → <span class="k">спина</span> — чем выше позиция, тем больнее сверху и тяжелее снизу.</div>' +
       '<div><b>Перевод в партер</b><br>Проход в ноги удаётся тем вернее, чем выше борьба. Но <span class="k">спраул</span> глушит его всегда и у любого бойца — за это ловишь встречный удар. Шаг назад срезает проход вдвое, а удар в момент прохода наоборот его облегчает. Гарантированного перевода не бывает.</div>' +
+      '<div><b>Контратака</b><br>↯ В стойке действует как в боксе: принял удар на верный блок, ушёл нырком или погасил проход спраулом — твой следующий удар в полтора раза сильнее и сбивает ответный.</div>' +
+      '<div><b>Повтор</b><br>Соперник помнит твои последние ходы и третий раз подряд одно и то же уже ждёт. Меняй удары, проходы и клинч.</div>' +
       '<div><b>Приёмы</b><br>Болевой или удушение берётся, затягивается и на третьей ступени — сдача. Под приёмом остаётся два выхода: <span class="k">терпеть</span> (стоит здоровья, но держит сустав) и <span class="k">вырваться</span> (дорого по выносливости). Шанс вырваться никогда не падает ниже 15%, как бы туго ни было.</div>' +
       '<div><b>Бойцы</b><br>Удар, борьба, защита, выносливость — сумма у всех одна. Профильная характеристика не только усиливает свои действия, но и делает их дешевле: борец борется дёшево, ударник дёшево бьёт, и каждый дорого платит в чужой игре.</div>' +
     '</div></details>';
@@ -7592,7 +7606,7 @@ function screenHandoff(){
 function actBtn(id, wide, off){
   var a = ACT[id];
   var hint = off || a.hint;
-  if(!off && game !== 'mma' && a.kind === 'attack' && F[active].ctr)                 // цифры на кнопке — уже с контратакой
+  if(!off && a.kind === 'attack' && F[active].ctr)                 // цифры на кнопке — уже с контратакой
     hint = id === 'cross' || id === 'spin' ? 'контратака пропадёт' : '↯ ' + Math.round(a.dmg * CTR_MUL) + '/' + Math.round(Math.round(a.dmg * BODY_DMG) * CTR_MUL);
   var inner = wide
     ? '<span class="em">' + a.em + '</span><span class="col"><span class="t">' + a.name + '</span><span class="s">' + hint + '</span></span>'
@@ -8542,7 +8556,6 @@ function runOf(rec, i){
 }
 /* Какой ход бот раскусил: самый частый из доступных сейчас; null — читать нечего. */
 function botRead(){
-  if(game === 'mma') return null;
   var m = botSeen(), L = legal(0), b = null, i, n = 0, k;
   for(k in m) n++;
   var at = n <= 2 && bouts.length >= READ_N - 1 ? 2 : READ_AT;              // весь запас — два удара: чередование тоже повтор
@@ -8772,8 +8785,60 @@ var MMA_W = {
   rnc:26, bpunch:12, hooks:8, shed:16, spinout:9, neckdef:16,
   cinch:28, release:3, endure:9, escape:24
 };
+/* Расчёт в ММА. Второй копии правил нет: бот проигрывает раунд настоящим
+   resolveRoundMMA на копиях бойцов со СВОИМ кубиком — ни хода игрока, ни
+   будущего броска он не знает. Чего стоит итог, говорит mmaWorth. */
+var MMA_POS = {stand:0, clinch:2, guard:7, side:12, mount:18, back:22};
+var MMA_TEMP = 14, MMA_READ_T = 5, MMA_REPEAT = 6;     // привередливость обычная и когда ход раскушен
+var MMA_MIX = .65;                                     // такую долю ходов средний делает на глаз, а не считает
+function mmaWorth(){
+  var g = GR, a = F[1], b = F[0], v = a.hp * 1.1 - b.hp + (a.st - b.st) * .16;
+  if(g.top >= 0) v += (g.top === 1 ? 1 : -1) * (MMA_POS[g.pos] + g.ctrl);
+  if(g.sub) v += (g.sub.by === 1 ? 1 : -1) * 9 * g.sub.tight;
+  v += (b.rocked ? 7 : 0) - (a.rocked ? 7 : 0) + (b.winded ? 5 : 0) - (a.winded ? 5 : 0);
+  var cw = botRead() ? 20 : 12; v += (a.ctr ? cw : 0) - (b.ctr ? cw : 0);
+  if(b.ko) v += 60; if(a.ko) v -= 60;
+  return v;
+}
+function botCalcMMA(){
+  var dist = botPlayerDist(), L = legal(1), cands = [], i, k, j, z, id, opts;
+  var F0 = F, G0 = GR, C0 = choices, R0 = rngS, was = mmaWorth();
+  function put(){
+    F = F0.map(function(f){ var q = Object.assign({}, f); q.inj = injCopy(f.inj); return q; });
+    GR = Object.assign({}, G0); GR.turned = G0.turned.slice(); GR.sub = G0.sub ? Object.assign({}, G0.sub) : null;
+  }
+  simOn = true;
+  try {
+    for(i = 0; i < L.length; i++){
+      id = L[i]; opts = ACT[id].level ? [{id:id, lvl:'head'}, {id:id, lvl:'body'}] : [{id:id}];
+      for(k = 0; k < opts.length; k++){
+        var v = 0, c = opts[k];
+        for(j = 0; j < dist.length; j++){
+          var n = dist[j].p > .15 ? 3 : 1, sum = 0;
+          for(z = 0; z < n; z++){
+            put(); rngS = Math.random() * 2147483647 | 0; choices = [dist[j].c, c]; resolveRoundMMA();
+            if(F[1].pending && !F[0].ko && !F[1].ko){       // замах — два раунда: доиграть удар и поделить на два
+              choices = [F[0].pending || dist[j].c, F[1].pending]; resolveRoundMMA(); sum += (mmaWorth() - was) / 2;
+            } else sum += mmaWorth() - was;
+          }
+          v += dist[j].p * sum / n;
+        }
+        if(hardLast === id && id !== 'cinch' && id !== 'escape') v -= MMA_REPEAT;
+        cands.push({c:c, v:v});
+      }
+    }
+  } finally { simOn = false; F = F0; GR = G0; choices = C0; rngS = R0; }
+  var mx = -1e9, all = 0, acc = 0, temp = botRead() ? MMA_READ_T : MMA_TEMP, pick = cands[cands.length - 1].c;
+  for(i = 0; i < cands.length; i++) mx = Math.max(mx, cands[i].v);
+  for(i = 0; i < cands.length; i++) all += cands[i].w = Math.exp((cands[i].v - mx) / temp);
+  var r = Math.random() * all;
+  for(i = 0; i < cands.length; i++){ acc += cands[i].w; if(r <= acc){ pick = cands[i].c; break; } }
+  hardLast = pick.id;
+  return pick;
+}
 function botChooseMMA(){
-  /* В ММА расчёта размена нет: средний и трудный играют на весах, лёгкий — с ошибками. */
+  /* Трудный считает всегда, средний — через раз, а заметив повтор — оба; лёгкий играет на весах и с ошибками. */
+  if(botLevel === 'hard' || (botLevel === 'mid' && Math.random() >= MMA_MIX) || Math.random() < (botRead() ? READ_P[botLevel] || 0 : 0)) return botCalcMMA();
   if(botLevel === 'easy' && Math.random() < BOT_ERR) return botRandomLegal(1);
   var me = F[1], op = F[0], g = GR, ids = legal(1), w = {}, i, id, S = statOf(1);
   var tiredMe = me.st < LOW_ST, amTop = g.top === 1;

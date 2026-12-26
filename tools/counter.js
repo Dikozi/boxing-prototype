@@ -19,10 +19,11 @@ const T = { read:5, blind:0 };     // читающий соперника с з�
       start(); go(D('slip'), J('jab')); go(D('step'), D('step')); ok('держится один размен', !F[0].ctr); r = go(J('hook'), J('jab')); ok('через размен уже обычный удар', r.out[0].dmg === base.out[0].dmg, r.out[0].dmg);
       start(); go(D('slip'), J('jab')); go(D('cross'), D('step')); r = go(F[0].pending, D('step')); ok('замах её тратит', !r.out[0].ctr);
       start(); go(D('slip'), J('jab')); r = go(J('uppercut'), D('slip')); start(); const u = go(J('uppercut'), D('slip')); ok('с нырком навстречу не выше ×2', r.out[0].dmg <= Math.round(ACT.uppercut.dmg * 2) && r.out[0].dmg > u.out[0].dmg, [r.out[0].dmg, u.out[0].dmg]);
-      start('mma'); go(D('slip'), J('jab')); ok('в ММА её нет', !F[0].ctr);
+      start('mma'); r = go(D('slip'), J('jab')); ok('в ММА за нырок тоже', F[0].ctr && r.ctr[0] && !F[1].ctr); r = go(J('hook'), J('jab')); ok('в ММА она бьёт и сбивает', r.out[0].ctr && r.out[1].late, [r.out[0].dmg, r.out[1].dmg]);
+      start('mma'); go(D('sprawl'), D('shoot')); ok('в ММА за спраул по проходу', F[0].ctr); start('mma'); ruleV = 3; go(D('slip'), J('jab')); ok('в ММА по правилам KL3 её нет', !F[0].ctr);
       const rec = lastRec; start(); go(D('slip'), J('jab')); go(J('hook'), J('jab')); go(D('block'), J('uppercut')); const hp = [F[0].hp, F[1].hp], code = codeOf(); 
-      ok('код боя новой версии', /^KL3\./.test(code), code.slice(0, 4)); newFight(); ok('код читается', loadCode(code)); ok('бой по коду тот же', F[0].hp === hp[0] && F[1].hp === hp[1] && F[0].ctr, [F[0].hp, F[1].hp, hp]);
-      ok('старый код не играется', !loadCode(code.replace('KL3', 'KL2')));
+      ok('код боя новой версии', /^KL4\./.test(code), code.slice(0, 4)); newFight(); ok('код читается', loadCode(code)); ok('бой по коду тот же', F[0].hp === hp[0] && F[1].hp === hp[1] && F[0].ctr, [F[0].hp, F[1].hp, hp]);
+      ok('старый код не играется', !loadCode(code.replace('KL4', 'KL2')));
       // отдача в руку: рисунок растёт с силой удара, перелом двойной, в повторе молчит, выключатель слушается
       const sum = q => q.reduce((a, c, i) => a + (i % 2 ? 0 : c), 0), hit = (id, dmg, x) => sum(hapOf({choices:[{id, lvl:'head'}, {id:'step'}], out:[Object.assign({type:'atk', dmg, mult:1}, x || {}), {type:'def'}], ko:[0, 0]}));
       const row = [hit('jab', 20), hit('hook', 26), hit('uppercut', 32), hit('crossLand', 50), hit('spinLand', 58)]; ok('рисунок растёт с силой', row.every((v, i) => !i || v > row[i - 1]), row); ok('перелом заметнее любого удара', sum(HAP.broke) > row[4] && HAP.broke.length > 2);
