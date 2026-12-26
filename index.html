@@ -8215,7 +8215,7 @@ function review(i){
   for(k in A) if(A[k].n && (!b || A[k].dmg > A[b].dmg)) b = k;
   for(k in H) if(!h || H[k].dmg > h.dmg) h = H[k];
   res.push({k:'best', ic:'🎯', d:b ? {hit:hit, all:all, id:b, n:A[b].n, of:A[b].of, dmg:A[b].dmg} : {hit:hit, all:all},
-            t:!all ? 'За весь бой ни одного удара.' : !b ? 'Ударов ' + all + ', не дошёл ни один.' : 'Дошло ' + hit + ' ' + plural(hit, 'удар', 'удара', 'ударов') + ' из ' + all + '. Главный — ' + name(b) + ': ' + A[b].n + ' из ' + A[b].of + ', −' + A[b].dmg + '.'});
+            t:!all ? 'За весь бой ни одного удара.' : !b ? 'Ударов ' + all + ', не дошёл ни один.' : plural(hit, 'Дошёл ', 'Дошло ', 'Дошло ') + hit + ' ' + plural(hit, 'удар', 'удара', 'ударов') + ' из ' + all + '. Главный — ' + name(b) + ': ' + A[b].n + ' из ' + A[b].of + ', −' + A[b].dmg + '.'});
   r = bouts[bouts.length - 1];
   if(r.tap === i && r.before && r.before.sub) res.push({k:'tap', ic:'🩹', d:{kind:r.before.sub.kind}, t:'Сдался от ' + REV_G[r.before.sub.kind] + '. Вырываться легче, пока приём не затянут.'});
   else if(h){
