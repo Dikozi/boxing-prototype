@@ -32,7 +32,7 @@ const N = +process.env.N || 240;
       return !F[0].ko && F[0].hp > 0 && (F[1].ko || F[1].hp <= 0 || F[0].hp > F[1].hp); };
     window.mk = (h, n, def) => { const st = careerNew(); st.stage = 5; st.def = def; st.sd = 0; let t = 0; while(t % 6 !== h || titleFoe(Object.assign({}, st, {tf:t})).k !== n % 5) t++; st.tf = t; return st; };
   };
-  const hab = async h => { const p = await open(); const r = await p.evaluate(([h, N]) => { const D = {}, run = (know, def, cnt) => { seed(500 + h); let w = 0; const M = def ? N : N * 2; for(let n = 0; n < M; n++){ const st = mk(h, n, def); w += fight(titleFoe(st), st, know, cnt) ? 1 : 0; } return +(100 * w / M).toFixed(1); };
+  const hab = async h => { const p = await open(); const r = await p.evaluate(([h, N]) => { const D = {}, run = (know, def, cnt) => { seed(500 + h); let w = 0; const M = def ? N : N * 5; for(let n = 0; n < M; n++){ const st = mk(h, n, def); w += fight(titleFoe(st), st, know, cnt) ? 1 : 0; } return +(100 * w / M).toFixed(1); };
       const o = {base:run(0, 0, D), key:run(1, 0), d4:run(1, 4), d8:run(1, 8), base4:run(0, 4)}; const s = Object.values(D).reduce((a, c) => a + c, 0); for(const q in D) D[q] /= s; o.D = D; return o; }, [h, N]); await p.close(); return r; };
   const old = async k => { const p = await open(); const r = await p.evaluate(([k, N]) => { const D = {}; seed(900 + k); for(let n = 0; n < N; n++){ const st = careerNew(); st.stage = k; fight(foeOf(st), st, 0, D); } const s = Object.values(D).reduce((a, c) => a + c, 0); for(const q in D) D[q] /= s; return D; }, [k, N / 2]); await p.close(); return r; };
   /* Серия: от титула до потерянного пояса, между боями одно дело — как в игре. */
@@ -41,7 +41,7 @@ const N = +process.env.N || 240;
         for(;;){ const f = foeOf(st); if(f.k === prev) rep++; prev = f.k; seen.add(f.k + ':' + f.h); const won = fight(f, st, st.dk, null, wis); if(!won || st.def > 40) break;
           st.def++; st.tf++; st.dk = 0; st.hp = clamp(F[0].hp + Math.round((MAX_HP - F[0].hp) * DEF_REST), CAREER_FLOOR, MAX_HP); st.inj = injCopy(F[0].inj); st.inj.head = st.inj.body = 0;
           if(careerHurt(st) && (st.hp < 80 || injKeys(st.inj).length)){ st.hp = Math.min(100, st.hp + CAMP_HEAL); st.inj = injNew(); } else if(R() < .5) st.dk = 1; else { const k = ['hook', 'uppercut', 'jab', 'kick'][R() * 4 | 0]; st.tr[k] = Math.min(TR_MAX, (st.tr[k] | 0) + 1); } }
-        L.push(st.def); } careerOn = false; careerDef = null; L.sort((a, b) => a - b); return {avg:L.reduce((a, c) => a + c, 0) / L.length, max:L[L.length - 1], zero:100 * L.filter(x => !x).length / L.length, rep, pairs:seen.size}; }, [400, wis]); await p.close(); return r; };
+        L.push(st.def); } careerOn = false; careerDef = null; L.sort((a, b) => a - b); return {avg:L.reduce((a, c) => a + c, 0) / L.length, max:L[L.length - 1], zero:100 * L.filter(x => !x).length / L.length, rep, pairs:seen.size}; }, [1000, wis]); await p.close(); return r; };
   /* Через интерфейс: титул → защита → счёт → проигрыш забирает пояс → пояс возвращается → перезагрузка. */
   const ui = async () => { const p = await open({width:393, height:660}); const q = await p.evaluate(FIT => { const o = {}, $ = s => document.querySelector(s), txt = () => document.getElementById('panel').textContent, tap = s => { const e = $(s); if(!e) throw new Error('нет кнопки ' + s); e.click(); };
       seed(3); localStorage.setItem('klinch.career', '{"stage":5,"hp":70,"wins":6,"losses":1,"seen":31,"kits":5,"kit":5}'); careerQuit(); phase = 'career'; render();

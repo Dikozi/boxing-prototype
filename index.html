@@ -8593,7 +8593,7 @@ var HABITS = [
   {say:'Поставил двойку и гоняет её без остановки.', weak:'Двойку легко сбить: прямой в голову навстречу — и второго удара не будет.',
    w:{duo:22, jabH:2, jabB:-8, hookH:-5, hookB:-7, upH:-7, upB:-8, kickH:-7, kickB:-7, cross:-6, spinH:-10, spinB:-10, mix:-12, block:-4, bblock:-6, slip:-7, step:1}},
   {say:'Закрылся наглухо и ждёт, когда ты ошибёшься.', weak:'Бережёт голову, а корпус открыт: хук в корпус проходит почти всегда.',
-   w:{block:16, bblock:-5, step:1, slip:-9, jabH:2, hookH:2, hookB:-3, jabB:-3, upH:-4, upB:-5, kickH:-8, kickB:-8, cross:-9, spinH:-12, spinB:-12, duo:-8, mix:-8}},
+   w:{block:16, bblock:-9, step:-4, slip:-9, jabH:2, hookH:2, hookB:-3, jabB:-3, upH:-4, upB:-5, kickH:-8, kickB:-8, cross:-9, spinH:-12, spinB:-12, duo:-8, mix:-8}},
   {say:'Работает снизу: апперкот за апперкотом.', weak:'Апперкот в голову гаснет о высокий блок. Закройся, а потом отвечай хуком.',
    w:{upH:18, upB:3, jabH:-2, jabB:-6, hookH:-6, hookB:-6, kickH:-8, kickB:-8, cross:-9, spinH:-10, spinB:-10, duo:-10, mix:-4, block:-3, bblock:-4, slip:-6, step:1}},
   {say:'Поверил в один удар: замах за замахом, чаще с разворота.', weak:'На замахе он открыт: прямой в голову бьёт вдвое. Увидел, что заряжен, — закройся.',
@@ -8601,7 +8601,7 @@ var HABITS = [
   {say:'Лезет вплотную и бьёт связками: корпус, потом голова.', weak:'Связка не достаёт, если отойти: шаг назад — и он открыт для хука.',
    w:{mix:18, hookB:7, hookH:-3, upH:-3, upB:-2, jabH:-6, jabB:-6, kickH:-9, kickB:-9, cross:-8, spinH:-11, spinB:-11, duo:-8, block:-5, bblock:-3, slip:-7, step:-7}}
 ];
-var DEF_STEP = .015, DEF_BASE = .03, DEF_MAX = .6;       // на сколько сильнее бьёт за каждую защиту
+var DEF_STEP = .012, DEF_BASE = .01, DEF_MAX = .6;       // на сколько сильнее бьёт за каждую защиту
 var DEF_MIX = 1, DEF_WISE = .08;  // такую долю ходов претендент делает на глаз, и на столько она тает: сразу «трудный» — обрыв в 20 пунктов
 var DEF_REST = 1;                   // чемпион сам назначает дату и выходит с полным здоровьем (на лестнице возвращается половина); травмы остаются
 function defPow(d){ return Math.min(DEF_MAX, DEF_BASE + DEF_STEP * d); }
