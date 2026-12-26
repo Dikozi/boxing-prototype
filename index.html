@@ -103,6 +103,7 @@ body{
 .pop.half{color:#ffdd8a;text-shadow:0 2px 0 #6b4a00,0 0 15px #ffb020aa}
 .pop.info{font-size:clamp(15px,4.6vw,23px);color:var(--txt);letter-spacing:.14em;text-shadow:0 2px 7px #000e}
 .pop.gust{color:#ffc26b;text-shadow:0 2px 0 #5a2400,0 0 16px #ff8a2baa}
+.pop.ring{font-size:clamp(17px,5vw,26px)}
 .pop.good{color:#8dffbd;text-shadow:0 2px 0 #06482a,0 0 15px #37d17899}
 @keyframes popUp{0%{opacity:0;transform:translate(-50%,12px) scale(.45)}
   14%{opacity:1;transform:translate(-50%,-6px) scale(1.28)}
@@ -566,7 +567,7 @@ var ACT = {
   block:    {id:'block',    kind:'defense',name:'Высокий блок', em:'🛡️', dmg:0,  st:6,   level:false, hint:'закрывает голову'},
   bblock:   {id:'bblock',   kind:'defense',name:'Блок корпуса', em:'🧱', dmg:0,  st:5,   level:false, hint:'корпус и печень'},
   slip:     {id:'slip',     kind:'defense',name:'Нырок',        em:'🌀', dmg:0,  st:8,   level:false, hint:'уводит голову, но не от апперкота'},
-  step:     {id:'step',     kind:'defense',name:'Шаг назад',    em:'👣', dmg:0,  st:-10, level:false, hint:'уход + отдых'},
+  step:     {id:'step',     kind:'defense',name:'Шаг назад',    em:'👣', dmg:0,  st:-10, level:false, hint:'уход и отдых, но к канатам'},
   crossLand:{id:'crossLand',kind:'attack', name:'Кросс',        em:'💥', dmg:50, st:6,   level:false, hint:''}
 };
 
@@ -647,6 +648,7 @@ function posLabel(i){
 
 /* --- баланс ММА --- */
 var TD_BASE = 0.55, TD_FAIL_ST = 26, TD_DMG = 8;
+var TD_ROPE = 0.12;                 // у канатов ногам некуда уйти
 var TD_MIN = 0.15, TD_MAX = 0.80;   // проход в ноги НИКОГДА не бывает гарантированным
 var ESC_FLOOR = 0.15;               // и выход снизу никогда не бывает невозможным
 var SUB_ENDURE = 10;                // «терпеть» стоит здоровья сустава
@@ -675,7 +677,7 @@ var CTRL_REST = 6;                  // контроль/блок сверх об
    Частоты сторожит tools/injury.js. */
 var CLASH_MULT = .5;     // голень в голень: до цели доходит половина
 var CLASH_BREAK = .40;   // и в двух случаях из пяти у одного из двоих перелом
-var SHIN_BREAK = .40, SHIN_FRESH = .06;    // нога в блок: ушибленная ломается часто, здоровая — изредка
+var SHIN_BREAK = .52, SHIN_FRESH = .06;    // нога в блок: ушибленная ломается часто, здоровая — изредка
 var SHIN_MUL = .75;      // ушибленная голень: удары ногой слабее
 var HAND_P = .5;         // тяжёлый кулак в блок или в темя — разбитая кисть
 var HAND_MUL = .6;       // этой рукой до конца боя
@@ -697,7 +699,7 @@ function trMul(i, c){ var T = F[i].tr; return T ? 1 + TR_STEP * (T[trKey(c.id)] 
 /* Во сколько раз слабее бьёт травмированный и сильнее — тренированный. */
 function injMul(i, c){
   var J = F[i].inj, k = fistOf(c.id);
-  return trMul(i, c) * windMul(i) * (legHit(c.id) && J.shin ? SHIN_MUL : 1) * (k >= 0 && J.hand[k] ? HAND_MUL : 1);
+  return trMul(i, c) * windMul(i) * ropeMul(1 - i) * (legHit(c.id) && J.shin ? SHIN_MUL : 1) * (k >= 0 && J.hand[k] ? HAND_MUL : 1);
 }
 /* Удар пришёл в правильно поставленный блок. */
 function shutBy(c, q){
@@ -728,7 +730,7 @@ function wounds(out){
     if(o.type !== 'atk' || o.blind) continue;
     var shut = shutBy(c, q);
     if(legHit(c.id) && shut){
-      if(alive && !broke && rng() < (J.shin ? SHIN_BREAK : SHIN_FRESH)) broke = {i:i, limb:'leg', k:1, why:'block'};
+      if(alive && !broke && rng() < (J.shin ? (ruleV > 4 ? SHIN_BREAK : .40) : SHIN_FRESH)) broke = {i:i, limb:'leg', k:1, why:'block'};
       else if(!J.shin){ J.shin = true; L.push({i:i, k:'shin'}); }
     }
     blows(c, o).forEach(function(h){
@@ -833,6 +835,7 @@ function legal(i){
      или лезть вперёд. Работает и в стойке, и в партере. */
   if(F[i].winded) L = L.filter(function(id){ return ACT[id].kind !== 'defense' || id === 'endure' || id === 'slip'; });
   if(F[i].rocked) L = L.filter(function(id){ return !DAZE_OFF[id]; });      // сотрясение: ноги не держат
+  if(ruleV > 4 && edgeOf(i) === 2 && standing()) L = L.filter(function(id){ return id !== 'step'; });       // за спиной канаты
   if(F[i].st < LOW_ST) L = L.filter(function(id){ return !COMBO[id]; });     // выдохся — на два удара подряд сил нет
   if(!L.length) L = ['endure'];
   return L;
@@ -855,6 +858,32 @@ var pick = ['allrnd','allrnd'];      // выбранные архетипы (т�
    видят, когда оно придёт. Замерено: ведущему помогает шаг назад (держит победу в
    66 % против 56), а блоки не помогают вовсе. */
 var WIND_HP = 25, WIND_GAP = 15, WIND_ST = 25, WIND_MUL = 1.25, WIND_N = 3;
+/* КАНАТЫ. RG — где идёт бой: 0 — центр, −2 — синий спиной к канатам, +2 — красный.
+   Отступил, пропустил тяжёлое, встретил замах глухой защитой — тебя теснят. У
+   канатов шага назад нет, и удары по тебе больнее. Выводит удачная защита: удержал
+   удар — вышел в центр. Кубика здесь нет. До этого «шаг назад + прямой» брал 66–68 %
+   боёв у любого бота, а в 14–26 % разменов не менялось ничего. */
+var RG = 0, ROPE_MUL = 1.15, RING_HIT = 22, RING_ST = 10, MISS_ST = 6;
+function edgeOf(i){ return Math.max(0, i ? RG : -RG); }
+function standing(){ return game !== 'mma' || GR.pos === 'stand'; }
+function ropeMul(i){ return ruleV > 4 && edgeOf(i) === 2 && standing() ? ROPE_MUL : 1; }
+/* Куда сместится бой: ходы, урон, заработанные контратаки, силы на конец размена. */
+function ringNext(rg, ch, dmg, ctr, st){
+  var d = 0, i, df = ch.map(function(c){ return ACT[c.id].kind === 'defense'; }), s = [-1, 1], gap = dmg[0] - dmg[1];
+  for(i = 0; i < 2; i++){
+    if(ctr[i] && rg * s[i] === 2) return 0;                          // отбился у канатов — вышел в центр
+    if(ch[i].id === 'step') d += s[i]; else if(ctr[i]) d -= s[i];
+    if((ch[1 - i].id === 'cross' || ch[1 - i].id === 'spin') && df[i] && ch[i].id !== 'step') d += s[i];      // на замах отвечать нечем — пятится
+  }
+  if(Math.abs(gap) >= RING_HIT) d += gap > 0 ? 1 : -1;
+  if(df[0] && df[1] && !d && Math.abs(st[0] - st[1]) >= RING_ST) d = st[0] < st[1] ? -1 : 1;       // оба переждали — центр берёт кто свежее
+  return clamp(rg + d, -2, 2);
+}
+function ringStep(rec){                              // ровно один раз за размен, когда урон и контратаки уже ясны
+  if(ruleV > 4 && !(rec.ko[0] || rec.ko[1]) && (!rec.mma || rec.before.pos === 'stand' && rec.after.pos === 'stand'))
+    RG = ringNext(RG, rec.choices, [rec.out[0].dmg || 0, rec.out[1].dmg || 0], rec.ctr, rec.st);
+  rec.rg = RG;
+}
 function windMul(i){ return F[i].wind > 0 ? WIND_MUL : 1; }
 function windStep(rec){                              // ровно один раз за размен, когда исход уже ясен
   rec.gust = [false, false];
@@ -883,6 +912,7 @@ function applyRise(rec, up){
     var f = F[i];
     f.ko = false; f.rocked = false; f.winded = false; f.pending = null; f.ctr = false;       // за счёт отдышался
     f.hp = riseHp(rec.rise[i], rec.kdN[i]); f.st = Math.min(MAX_ST, f.st + KD_ST);
+    RG = 0; rec.rg = 0;                              // судья развёл — бой снова в центре
     rec.hp[i] = f.hp; rec.st[i] = f.st; rec.ko[i] = false; rec.rocked[i] = false; rec.winded[i] = false;
   } else rec.rise[i] = 0;
   windStep(rec);
@@ -894,7 +924,7 @@ function riseCpu(rec){
   return Math.random() < p ? 5 + (Math.random() * 5 | 0) : 0;
 }
 function newFight(){
-  hardLast = null; ruleV = RULES;     // память повтора живёт внутри боя
+  hardLast = null; ruleV = RULES; RG = 0;     // память повтора живёт внутри боя
   F = [
     {i:0, name:'СИНИЙ', cls:'b', ico:'🔵', hp:MAX_HP, st:MAX_ST, pending:null, winded:false, rocked:false, ko:false, tap:false},
     {i:1, name:(mode === 'cpu' ? 'CPU' : 'КРАСНЫЙ'), cls:'r', ico:'🔴', hp:MAX_HP, st:MAX_ST, pending:null, winded:false, rocked:false, ko:false, tap:false}
@@ -1015,9 +1045,9 @@ function label(c){
 var fightSeed = 0, rngS = 0;
 /* Версия правил. Бой, записанный раньше, доигрывается и показывается по своим
    правилам: номер стоит в коде боя (KL3 — до контратаки в ММА и второго
-   дыхания). Новое правило обязано спрашивать ruleV, иначе старая ссылка
+   дыхания, KL4 — до канатов). Новое правило обязано спрашивать ruleV, иначе старая ссылка
    покажет другой бой. */
-var RULES = 4, ruleV = RULES;
+var RULES = 5, ruleV = RULES;
 function rng(){
   rngS = (rngS + 0x6D2B79F5) | 0;
   var t = Math.imul(rngS ^ (rngS >>> 15), 1 | rngS);
@@ -1040,7 +1070,7 @@ function codeOf(){
          '.' + (fightSeed >>> 0).toString(36) + '.' + rounds + (up ? '.' + up : '');
 }
 function parseCode(str){
-  var m = /^KL([34])\.([km])([cp])\.([a-z]+)\.([a-z]+)\.([0-9a-z]+)\.([0-9a-z\-hb]*)(?:\.((?:[0-9a-z][03-9][03-9])+))?$/.exec((str || '').trim());
+  var m = /^KL([345])\.([km])([cp])\.([a-z]+)\.([a-z]+)\.([0-9a-z]+)\.([0-9a-z\-hb]*)(?:\.((?:[0-9a-z][03-9][03-9])+))?$/.exec((str || '').trim());
   if(!m) return null; var ver = +m[1]; m.splice(1, 1); if(m[6].length % 6) return null;
   var rounds = [], t = m[6], i, k;
   for(i = 0; i < t.length; i += 6){
@@ -1083,7 +1113,7 @@ function fightSave(){
   } catch(e){}
 }
 /* Бой по прежним правилам (KL1, KL2) доиграть нельзя: те же ходы дали бы другой исход. */
-function fightSaved(){ try { var s = localStorage.getItem('klinch.fight'); return s && /^KL[34]\./.test(s) ? s : null; } catch(e){ return null; } }
+function fightSaved(){ try { var s = localStorage.getItem('klinch.fight'); return s && /^KL[345]\./.test(s) ? s : null; } catch(e){ return null; } }
 function fightShare(btn){
   var code = codeOf(), web = location.protocol === 'http:' || location.protocol === 'https:';
   var url = web ? location.origin + location.pathname + '#f=' + encodeURIComponent(code) : code;
@@ -1105,7 +1135,7 @@ function resolveRound(){
   if(game === 'mma'){ resolveRoundMMA(); return; }
   var i, before = {hp:[F[0].hp,F[1].hp], st:[F[0].st,F[1].st],
                    pending:[F[0].pending,F[1].pending], winded:[F[0].winded,F[1].winded],
-                   rocked:[F[0].rocked,F[1].rocked], ctr:[!!F[0].ctr, !!F[1].ctr], wind:[F[0].wind | 0, F[1].wind | 0], inj:[injCopy(F[0].inj),injCopy(F[1].inj)]};
+                   rocked:[F[0].rocked,F[1].rocked], ctr:[!!F[0].ctr, !!F[1].ctr], wind:[F[0].wind | 0, F[1].wind | 0], rg:RG, inj:[injCopy(F[0].inj),injCopy(F[1].inj)]};
   var tired = [F[0].st < LOW_ST, F[1].st < LOW_ST];
   var out = [null,null];
 
@@ -1165,6 +1195,7 @@ function resolveRound(){
     if(out[i].dmg === 0 && choices[i].id === 'kick') spend[i] += KICK_WHIFF;   // провалился за ногой
     if(out[i].dmg === 0 && choices[i].id === 'uppercut') spend[i] += UPPER_WHIFF;
     if(out[i].shut) spend[i] += COMBO_WHIFF;             // угаданная серия — провал
+    if(ruleV > 4 && out[i].dmg === 0 && choices[1-i].id === 'step') spend[i] += MISS_ST;      // ударил в пустоту — сбил дыхание
     /* Принять прямой на блок стоит выносливости: отсидеться за перчатками
        больше не бесплатно, и у самого дешёвого удара появляется работа. */
     if(choices[i].id === 'jab' && out[i].mult === JAB_CHIP) spend[1-i] += JAB_GUARD_ST;
@@ -1195,7 +1226,7 @@ function resolveRound(){
   else if(!eyesDone && Math.min(before.hp[0], before.hp[1]) <= EYES_HP){
     lastRec.eyes = 'decisive'; eyesDone = true;
   }
-  kdMark(lastRec);
+  ringStep(lastRec); kdMark(lastRec);
   bouts.push(lastRec);
   if(onCount(lastRec)) return;                      // исход раунда решит счёт — applyRise
   windStep(lastRec);
@@ -1305,7 +1336,7 @@ function tryGrap(i, out){
   }
 
   if(id === 'shoot'){                        // проход в ноги
-    ch = TD_BASE + grapEdge(i);
+    ch = TD_BASE + grapEdge(i) + (ruleV > 4 && edgeOf(j) === 2 ? TD_ROPE : 0);
     if(d === 'sprawl')                       ch = 0;      // спраул спасает ВСЕГДА
     else if(d === 'step')                    ch *= 0.45;
     else if(d === 'block' || d === 'bblock') ch *= 0.90;
@@ -1420,7 +1451,7 @@ function resolveRoundMMA(){
   var i, g = GR;
   var before = {hp:[F[0].hp, F[1].hp], st:[F[0].st, F[1].st],
                 pending:[F[0].pending, F[1].pending], winded:[F[0].winded, F[1].winded],
-                rocked:[F[0].rocked, F[1].rocked], ctr:[!!F[0].ctr, !!F[1].ctr], wind:[F[0].wind | 0, F[1].wind | 0], inj:[injCopy(F[0].inj), injCopy(F[1].inj)],
+                rocked:[F[0].rocked, F[1].rocked], ctr:[!!F[0].ctr, !!F[1].ctr], wind:[F[0].wind | 0, F[1].wind | 0], rg:RG, inj:[injCopy(F[0].inj), injCopy(F[1].inj)],
                 pos:g.pos, top:g.top, ctrl:g.ctrl,
                 sub:g.sub ? {by:g.sub.by, kind:g.sub.kind, tight:g.sub.tight} : null,
                 turned:[g.turned[0], g.turned[1]]};
@@ -1521,6 +1552,7 @@ function resolveRoundMMA(){
     if(out[i].type === 'atk' && out[i].dmg === 0 && choices[i].id === 'kick') spend[i] += KICK_WHIFF;
     if(out[i].type === 'atk' && out[i].dmg === 0 && choices[i].id === 'uppercut') spend[i] += UPPER_WHIFF;
     if(out[i].type === 'grap' && choices[i].id === 'shoot' && !out[i].ok) spend[i] += TD_FAIL_ST;
+    if(ruleV > 4 && out[i].type === 'atk' && out[i].dmg === 0 && choices[1-i].id === 'step') spend[i] += MISS_ST;
   }
   var bonus = [0, 0];
   for(i = 0; i < 2; i++){
@@ -1559,14 +1591,16 @@ function resolveRoundMMA(){
   if(tapped >= 0){ F[tapped].ko = true;
                    if(broke) F[tapped].broke = broke.limb; else F[tapped].tap = true; }
 
-  if(simOn) return;                       // бот прикидывает размен на копиях — записи и журнала нет
-  lastRec = {round:round, mma:true, choices:[choices[0], choices[1]], out:out, tired:tired,
+  var cur = {round:round, mma:true, choices:[choices[0], choices[1]], out:out, tired:tired,
              before:before, hp:[F[0].hp, F[1].hp], st:[F[0].st, F[1].st],
              winded:[F[0].winded, F[1].winded], rocked:[F[0].rocked, F[1].rocked],
              ko:[F[0].ko, F[1].ko], ctr:[F[0].ctr, F[1].ctr],
              after:{pos:g.pos, top:g.top, ctrl:g.ctrl,
                     sub:g.sub ? {by:g.sub.by, kind:g.sub.kind, tight:g.sub.tight} : null},
              tap:tapped, broke:broke, inj:[injCopy(F[0].inj), injCopy(F[1].inj)], hurts:W.list};
+  ringStep(cur);
+  if(simOn) return;                       // бот прикидывает размен на копиях — записи и журнала нет
+  lastRec = cur;
   if(round === 1) lastRec.eyes = 'gong';
   else if(!eyesDone && Math.min(before.hp[0], before.hp[1]) <= EYES_HP){ lastRec.eyes = 'decisive'; eyesDone = true; }
   windStep(lastRec);
@@ -2838,6 +2872,10 @@ function driveGuard(b){
   }
   if(b.ctr && !b.rocked && !b.winded){ b.lean.set(b.lean.t + .07, 150, 22); b.hy.set(b.hy.t + 1.2, 200, 26); }      // подобрался: сейчас ответит
   if(walking) return;
+  if(RW.t < 1 && !b.rd && !b.hurt){ ringFeet(b); return; }
+  if(!seq && Math.abs(RW.x) > RING_W * 1.5 && (RW.x > 0 ? 0 : 1) === b.i && RP.pos === 'stand' && !intro){       // спиной на канатах: они держат и чуть пружинят
+    b.lean.set(b.lean.t - .10, 150, 22); b.hx.set(b.hx.t - 2.4 * f + Math.sin(b.breath * 1.3) * .5, 130, 21); b.head.set(b.head.t + .10, 260, 17);
+  }
   footTo(b, 0, b.base + (11 + b.drift[0]) * f, 170, 24);
   footTo(b, 1, b.base - (12.5 - b.drift[1]) * f, 170, 24);
   if(stepK >= 0){                                        // переступ: ступня идёт по воздуху
@@ -3834,6 +3872,7 @@ function applyImpact(rec, only){                       // only — первый 
     }
     if(o.endure){ popAt(a.J.head.x, a.J.head.y - 22, '−' + o.self, 'half'); sndHit(.5, true); continue; }
     if(o.type !== 'atk') continue;
+    if(o.dmg > 0 && Math.abs(rec.before.rg | 0) === 2 && (rec.before.rg < 0 ? 0 : 1) === j) RW.sag = Math.min(1.4, .5 + o.dmg / 40);
     var lvl = c.lvl || 'head', f = a.face, kick = c.id === 'kick' || c.id === 'spinLand';
     var hp = kick ? a.J.legs[1].foot : a.J.arms[leadOf(c.id)].hand;
 
@@ -6568,11 +6607,12 @@ function drawArena(){
   if(!HC && window.document.fonts && document.fonts.status === 'loading') document.fonts.ready.then(function(){ hallC = {}; });
   if(!HC){ hallC = {}; HC = hallC[hid] = hallMake(hid); }           // держим один зал: прошлый больше не нужен
   var cm = cam ? cam.x : 0, BACK = FLOOR - 9.5;     // задний край настила: наклон камеры EL поднимает его на девять единиц
-  cx.drawImage(HC[0], HALL.x + cm * .72, HALL.y, HALL.w, HALL.h);
+  var hx = HALL.x + cm * .72 + RW.x * .4;                      // зал дальше ринга и едет медленнее
+  cx.drawImage(HC[0], hx, HALL.y, HALL.w, HALL.h);
   var HY0 = 116 - (HT.rows[1] < 20 ? 0 : 14), ce = RM ? 0 : Math.min(1, crowdE);                 // зрители: два слоя вразнобой, только их полоса
   (ce < .03 ? [3] : [1, 2]).forEach(function(n){          // спокойный зал — один слитый слой: вклейка дешевле вдвое
     var up = ce * 4.6 * Math.abs(Math.sin(crowdT * (n === 1 ? .0083 : .0071) + n * 1.9)) + ce * 1.6 + (RM ? 0 : .35 * Math.sin(crowdT * .0016 + n * 2.4));
-    cx.drawImage(HC[n], 0, HY0 * HALL.k, HC[n].width, (212 - HY0) * HALL.k, HALL.x + cm * .72, HALL.y + HY0 - up, HALL.w, 212 - HY0);
+    cx.drawImage(HC[n], 0, HY0 * HALL.k, HC[n].width, (212 - HY0) * HALL.k, hx, HALL.y + HY0 - up, HALL.w, 212 - HY0);
   });
   if(!RM && (seq || phase === 'over' || phase === 'replay') && Math.random() < (seq && seq.hit ? .22 : .035) * HT.fl)
     camFl.push({x:left + Math.random() * vis, y:4 + Math.random() * 56, t:1});
@@ -6584,7 +6624,7 @@ function drawArena(){
 
   /* НАСТИЛ: светлое полотно под софитом. Раньше пол был почти чёрным, и на нём
      не читались ни тень, ни постановка стопы. */
-  var mid = (B[0].J.hip.x + B[1].J.hip.x) / 2, EDGE = FLOOR + 12;
+  var mid = (B[0].J.hip.x + B[1].J.hip.x) / 2 + RW.x * .45, EDGE = FLOOR + 12;
   var fg = cx.createLinearGradient(0, BACK, 0, EDGE);
   var MC = HT.mat || ['#414d62', '#566379', '#465268']; fg.addColorStop(0, MC[0]); fg.addColorStop(.4, MC[1]); fg.addColorStop(1, MC[2]);
   cx.fillStyle = fg; cx.fillRect(left - 40, BACK, vis + 80, EDGE - BACK);
@@ -6593,7 +6633,7 @@ function drawArena(){
   lp.addColorStop(0, 'rgba(214,222,236,.62)'); lp.addColorStop(.5, 'rgba(180,192,212,.26)'); lp.addColorStop(1, 'rgba(160,175,200,0)');
   cx.fillStyle = lp; cx.beginPath(); cx.arc(0, 0, 98, 0, 6.284); cx.fill(); cx.restore();
   cx.save(); cx.beginPath(); cx.rect(left - 40, BACK, vis + 80, EDGE - BACK); cx.clip();
-  cx.translate(STAGE_W / 2, FLOOR + 5.6); cx.scale(1, .15);                    // надпись лежит на полотне
+  cx.translate(STAGE_W / 2 + RW.x, FLOOR + 5.6); cx.scale(1, .15);                    // надпись лежит на полотне
   cx.font = '700 40px Oswald,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = 'rgba(16,28,56,.42)'; cx.fillText('КЛИНЧ', 0, 0); cx.restore();
   cx.fillStyle = 'rgba(255,255,255,.16)'; cx.fillRect(left - 40, EDGE - .5, vis + 80, .5);
   if(bot > EDGE){                                                                 // юбка ринга
@@ -6603,11 +6643,12 @@ function drawArena(){
   }
 
   /* КАНАТЫ И УГЛЫ: сдвигаются меньше бойцов — это и даёт глубину */
-  cx.save(); cx.translate(cm * .5, 0);
+  cx.save(); cx.translate(cm * .5 + RW.x, 0);
   var PL = -34, PR = STAGE_W + 34, ropes = [37, 52, 67].map(function(y, n){ var c = (HT.ropes || [['#b3202f', '#ff7a80'], ['#a9b3c4', '#ffffff'], ['#1f4fae', '#7fb0ff']])[n]; return [y, c[0], c[1]]; });
   for(i = 0; i < 3; i++){
     y = ropes[i][0]; cx.lineCap = 'butt';
-    [[PL, PR, 2.2], [PL - 160, PL, 0], [PR, PR + 160, 0]].forEach(function(e){
+    var sg = RW.sag * Math.sin(crowdT * .045 + i) * (3 - i * .6);                 // канаты гудят после удара
+    [[PL, PR, 2.2 + sg], [PL - 160, PL, 0], [PR, PR + 160, 0]].forEach(function(e){
       var y0 = y + (e[2] ? 0 : (e[0] < 0 ? 7 : 0)), y1 = y + (e[2] ? 0 : (e[0] < 0 ? 0 : 7));
       [[2.5, 'rgba(3,5,10,.55)', .7], [2.0, ropes[i][1], 0], [.6, ropes[i][2], -.45]].forEach(function(t){
         cx.strokeStyle = t[1]; cx.lineWidth = t[0]; cx.beginPath(); cx.moveTo(e[0], y0 + t[2]); cx.quadraticCurveTo((e[0] + e[1]) / 2, (y0 + y1) / 2 + e[2] + t[2], e[1], y1 + t[2]); cx.stroke(); });
@@ -6648,7 +6689,7 @@ function drawArenaOrb(){
     cx.restore();
   }
   cx.restore();
-  var X0 = -34, X1 = STAGE_W + 34, ZR = 118, C = [[X0, -ZR], [X1, -ZR], [X1, ZR], [X0, ZR]], near = ORB.d * .86;
+  var X0 = -34 + RW.x, X1 = STAGE_W + 34 + RW.x, ZR = 118, C = [[X0, -ZR], [X1, -ZR], [X1, ZR], [X0, ZR]], near = ORB.d * .86;
   var zOf = function(q){ return (q[0] - ORB.x) * ORB.s + q[1] * ORB.c; };
   var cut = function(a, b){ var za = zOf(a), zb = zOf(b), t = (near - za) / (zb - za); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
   var poly = [];
@@ -6656,7 +6697,7 @@ function drawArenaOrb(){
   var MC = HT.mat || ['#414d62', '#566379', '#465268'], hor = 1e9, P2 = poly.map(function(q){ var r = orbP(q[0], FLOOR, q[1]); hor = Math.min(hor, r.y); return r; });
   var fg = cx.createLinearGradient(0, hor, 0, Math.max(hor + 1, FLOOR + 22)); fg.addColorStop(0, MC[0]); fg.addColorStop(.5, MC[1]); fg.addColorStop(1, MC[2]);
   cx.save(); cx.beginPath(); P2.forEach(function(q, j){ if(j) cx.lineTo(q.x, q.y); else cx.moveTo(q.x, q.y); }); cx.closePath(); cx.fillStyle = fg; cx.fill(); cx.clip();
-  var c0 = orbP(STAGE_W / 2, FLOOR, 0), ux = orbP(STAGE_W / 2 + 4, FLOOR, 0), uz = orbP(STAGE_W / 2, FLOOR, 4);
+  var cR = STAGE_W / 2 + RW.x, c0 = orbP(cR, FLOOR, 0), ux = orbP(cR + 4, FLOOR, 0), uz = orbP(cR, FLOOR, 4);
   cx.transform((ux.x - c0.x) / 4, (ux.y - c0.y) / 4, (uz.x - c0.x) / 4, (uz.y - c0.y) / 4, c0.x, c0.y);
   var lp = cx.createRadialGradient(0, 0, 4, 0, 0, 98); lp.addColorStop(0, 'rgba(214,222,236,.62)'); lp.addColorStop(.5, 'rgba(180,192,212,.26)'); lp.addColorStop(1, 'rgba(160,175,200,0)');
   cx.fillStyle = lp; cx.beginPath(); cx.arc(0, 0, 98, 0, 6.284); cx.fill();
@@ -6804,6 +6845,40 @@ function marksIdle(){
 /* Второе дыхание на ринге: вдох с запрокинутой головой, потом крик в зал с
    разведёнными перчатками. Только вид и только после размена, правил не касается. */
 var GUST_MS = 1350;
+/* Бой сместился — оба идут по настилу короткими шагами, а камера едет с ними:
+   на экране бойцы стоят, а ринг проезжает мимо. Стопа, которая стоит, стоит на
+   НАСТИЛЕ, поэтому ничего не скользит. RW.x — где центр ринга от центра кадра. */
+var RING_W = 38, RW = {x:0, from:0, to:0, t:1, n:1, dur:1, sag:0}, RW_STEP = 250;
+function ringSnap(rg){ RW.x = RW.from = RW.to = -(rg || 0) * RING_W; RW.t = 1; }
+function ringGo(rec){
+  var to = -(rec.rg || 0) * RING_W, d = to - RW.x, w = rec.rg < 0 ? 0 : 1, was = rec.before.rg | 0;
+  if(rec.rg == null || Math.abs(d) < 1) return false;
+  if(RM || B[0].down || B[1].down || B[0].win || B[1].win || rec.mma && rec.after.pos !== 'stand'){ ringSnap(rec.rg); return false; }
+  for(var i = 0; i < 2; i++) B[i].rf = [0, 1].map(function(k){ return B[i].foot[k].x - (B[i].base + (k ? -12.5 : 11) * B[i].face); });
+  RW.from = RW.x; RW.to = to; RW.t = 0; RW.n = Math.max(1, Math.round(Math.abs(d) / 21)); RW.dur = RW.n * RW_STEP;
+  if(Math.abs(rec.rg) === 2){ popAt(84, FLOOR - 26, 'К КАНАТАМ!', 'half ring'); crowdCheer(.55); }      // у ног: лица и значки над головами не закрывает
+  else if(Math.abs(was) === 2 && !rec.rise) popAt(84, FLOOR - 26, 'ВЫШЕЛ В ЦЕНТР', 'good ring');
+  return true;
+}
+function ringMove(ms){
+  RW.sag *= Math.exp(-ms / 260);
+  if(RW.t >= 1) return;
+  var a = Math.floor(RW.t * RW.n); RW.t = Math.min(1, RW.t + ms / RW.dur);
+  if(Math.floor(RW.t * RW.n) !== a) sndStep();
+  var u = RW.t * RW.n, k = Math.min(RW.n - 1, Math.floor(u)), e = clamp((u - k - .08) / .84, 0, 1); e = e * e * (3 - 2 * e);
+  RW.x = RW.from + (RW.to - RW.from) * (k + e) / RW.n;
+}
+/* Шаг на месте: опорная стопа едет вместе с настилом, вторая перелетает вперёд. */
+function ringFeet(b){
+  var u = RW.t * RW.n, k = Math.min(RW.n - 1, Math.floor(u)), d = (RW.to - RW.from) / RW.n, s = u - k, f = b.face, i;
+  var gone = RW.x - RW.from - d * k, lead = (d > 0 ? -1 : 1) === f ? 0 : 1;
+  for(i = 0; i < 2; i++){
+    var p = clamp((s - (i === lead ? .02 : .46)) / .5, 0, 1), q = p * p * (3 - 2 * p);
+    /* Ставим точно, без пружины: на отставании стопа ехала по настилу на шесть единиц. */
+    b.foot[i].reset(b.base + (i ? -12.5 : 11) * f + gone - d * q + (b.rf ? b.rf[i] * (k ? 0 : 1 - q) : 0)); b.footY[i].reset(FLOOR - Math.sin(p * Math.PI) * 3.2);
+  }
+  b.lean.set(b.lean.t - (d > 0 ? 1 : -1) * f * .055, 190, 25); b.hy.set(b.hy.t + 1.3 + Math.sin(s * Math.PI) * .8, 260, 30);
+}
 function gustGo(rec){
   var any = false;
   for(var i = 0; i < 2; i++) if(rec.gust && rec.gust[i] && !B[i].down && !B[i].win && !RM){
@@ -6846,6 +6921,7 @@ function frame(now){
   else if(freeze > 0){ freeze -= raw; ms = 0; }
   else if(slowT > 0){ slowT -= raw; ms = raw * 0.34; }
 
+  ringMove(ms);
   if(seq){
     seq.t += ms;
     if(!seq.swung && seq.t >= 330){            // рука пошла — свист рассекаемого воздуха
@@ -6935,13 +7011,15 @@ function frame(now){
       if(B.every(function(b){ return !fellIn(seq.rec, b.i) || b.down && !b.koWait && (!b.rd || b.rd.phase === 'blend'); })) cntStart();
     }
     if(seq.cnt) cntStep(raw);
-    if(seq.cnt || seq.gust) driveIdle(); else { driveActor(0, seq.t, V2); driveActor(1, seq.t, V2); }
+    if(seq.cnt || seq.gust || seq.walk) driveIdle(); else { driveActor(0, seq.t, V2); driveActor(1, seq.t, V2); }
     if(!seq.winDone && !seq.hold && seq.rec.win && seq.t >= seq.winAt){
       seq.winDone = true; startWin(seq.rec.win);
     }
     if(best && seq.t >= seq.imp + BEST_END[best.fell ? 1 : 0]) bestStop();
     else if(seq.t >= seq.end && !seq.hold && !(B[0].rd && B[0].rd.mode === 'stagger') && !(B[1].rd && B[1].rd.mode === 'stagger')){
-      if(!seq.gust && gustGo(seq.rec)) seq.gust = true;                  // собрался — это ещё сцена, пока ринг на весь экран
+      if(!seq.walk && ringGo(seq.rec)) seq.walk = true;                  // бой сместился по рингу
+      else if(RW.t < 1) ;
+      else if(!seq.gust && gustGo(seq.rec)) seq.gust = true;                  // собрался — это ещё сцена, пока ринг на весь экран
       else if(!(seq.gust && (B[0].gustT > 0 || B[1].gustT > 0))){
         var d = seq.done; seq = null; animating = false; skipEl.classList.add('off'); darkT = 0; seqDark = 0; if(d) d();
       }
@@ -7192,7 +7270,7 @@ function playRound(rec, done){
 
 /* мгновенно доиграть раунд до конца — по тапу или при «меньше движения» */
 function snapEnd(rec){
-  var i;
+  var i; ringSnap(rec.rg);
   if(rec.mma && rec.after) setRP(rec.after.pos, rec.after.top, rec.after.sub);
   freeze = 0; slowT = 0; dazeT = 0; parts.length = 0; rays.length = 0; clearPops();
   dark = 0; darkT = 0; cineT = 0; cineFollow = -1; koCardT = 0;
@@ -7612,6 +7690,7 @@ function pushLog(rec){
     if(af.sub) ps += ' · ' + ACT[af.sub.kind].name.toLowerCase() + ' ' + af.sub.tight + '/3';
     txt += '<div class="l sm">позиция: ' + ps + '</div>';
   }
+  if(rec.rg != null && rec.rg !== (rec.before.rg | 0)) txt += '<div class="l sm">ринг: ' + (Math.abs(rec.rg) === 2 ? F[rec.rg < 0 ? 0 : 1].ico + ' спиной к канатам' : rec.rg ? F[rec.rg < 0 ? 0 : 1].ico + ' отступает' : 'бой в центре') + '</div>';
   txt += '<div class="l sm">итог: 🔵 ' + rec.hp[0] + ' hp / ' + rec.st[0] +
          ' вын.  ·  🔴 ' + rec.hp[1] + ' hp / ' + rec.st[1] + ' вын.</div>';
   d.innerHTML = txt; log.appendChild(d); log.scrollTop = log.scrollHeight;
@@ -7866,12 +7945,16 @@ function screenChoose(){
   if(me.wind) warn += '<div class="card"><div class="warnline" style="color:#ffc26b">🔥 ВТОРОЕ ДЫХАНИЕ: ' + (me.wind > 1 ? 'ещё ' + me.wind + ' размена' : 'последний размен') + ' твои удары ×' + WIND_MUL + '.</div></div>';
   if(F[1 - active].wind) warn += '<div class="card"><div class="warnline">🔥 У ' + F[1 - active].ico + ' второе дыхание: удары ×' + WIND_MUL + (F[1 - active].wind > 1 ? ' ещё ' + F[1 - active].wind + ' размена.' : ', последний размен.') + ' Лучше отойти.</div></div>';
   if(F[1 - active].ctr) warn += '<div class="card"><div class="warnline">↯ ' + F[1 - active].ico + ' ' + F[1 - active].name + ' готов к контратаке: его удар сейчас ×1.5.</div></div>';
+  var eg = game === 'mma' && GR.pos !== 'stand' ? [0, 0] : [edgeOf(active), edgeOf(1 - active)];
+  if(eg[0] > 1) warn += '<div class="card"><div class="warnline">🪢 Ты у канатов: шага назад нет, удары по тебе больнее на ' + Math.round((ROPE_MUL - 1) * 100) + '%. Удачный блок или нырок выведет в центр.</div></div>';
+  else if(eg[1] > 1) warn += '<div class="card"><div class="warnline" style="color:#8dffbd">🪢 ' + F[1 - active].ico + ' у канатов: не отступит, твои удары больнее на ' + Math.round((ROPE_MUL - 1) * 100) + '%.</div></div>';
+  else if(eg[0]) warn += '<div class="card"><div class="warnline">👣 За спиной канаты: ещё шаг назад — и прижмут.</div></div>';
   if(me.kd) warn += '<div class="card injc">⬇️ Ты падал ' + (me.kd > 1 ? 'дважды: следующее падение кончит бой' : 'один раз: из второго нокдауна встать труднее') + '</div>';
   warn += injCard(me.inj);
   if(game === 'mma') return screenChooseMMA(me, warn);
   warn += lastMoves(1 - active);
   var can = legal(active);
-  function btn(id){ return actBtn(id, false, can.indexOf(id) < 0 ? (me.rocked && DAZE_OFF[id] ? 'ноги не держат' : COMBO[id] ? 'нет сил на два удара' : 'нечем дышать') : ''); }
+  function btn(id){ return actBtn(id, false, can.indexOf(id) < 0 ? (me.rocked && DAZE_OFF[id] ? 'ноги не держат' : COMBO[id] ? 'нет сил на два удара' : id === 'step' && !me.winded ? 'за спиной канаты' : 'нечем дышать') : ''); }
   return '<h2>' + me.ico + ' ' + me.name + ', ТВОЙ ХОД</h2>' + warn +
     '<div class="hdr">Атака</div><div class="grid">' + ['jab', 'hook', 'uppercut', 'kick', 'spin', 'cross', 'duo', 'mix'].map(btn).join('') + '</div>' +
     '<div class="hdr">Защита</div><div class="grid">' + ['block', 'bblock', 'slip', 'step'].map(btn).join('') + '</div>';
@@ -8330,6 +8413,10 @@ function crowdRoar(ms){                            // трибуны встаю�
   crowdGain.gain.setValueAtTime(.115, t + d * .62);
   crowdGain.gain.linearRampToValueAtTime(.05, t + d + .9);
 }
+function sndStep(){                                // подошва по настилу
+  if(!AC) return;
+  var t = AC.currentTime; tone('sine', 105, 58, t, .06, .16); hiss('lowpass', 1300, 500, t, .055, .12, .8);
+}
 function sndMat(){                                 // ладонь по настилу — знак сдачи
   if(!AC) return;
   var t = AC.currentTime;
@@ -8719,7 +8806,7 @@ var KITS = [{n:'СИНЯЯ', c:'#2a5cb0', l:'#5a9cf5'}, {n:'БЕЛАЯ', c:'#dfe
             {n:'ИЗУМРУД', c:'#0d6142', l:'#f0dc8c', boot:'#0b2a1e'}, {n:'ПУРПУР', c:'#4c2385', l:'#ecd9ff', boot:'#2a1748'}, {n:'ЧЕМПИОН', c:'#c78f1e', l:'#fff2c0', boot:'#e9edf4'},
             {n:'ЛЁД', c:'#6fcbe0', l:'#0d3a66', boot:'#e6f6fb'}, {n:'НЕОН', c:'#e0559c', l:'#ffe0f2', boot:'#26121e'}];
 var DEF_KIT = [3, 7];                // за столько защит подряд открываются две последние формы
-var CAMP_HEAL = 30;                  // лечение прибавляет здоровья и снимает все травмы
+var CAMP_HEAL = 35;                  // лечение прибавляет здоровья и снимает все травмы
 var CAMP_HIT = ['jab', 'hook', 'uppercut', 'kick', 'spin', 'cross'], campPick = false;
 /* inj — травмы, с которыми выходишь на бой; tr — ступени тренировки; camp —
    выбор перед боем ещё не сделан; did — что выбрал; kits — сколько форм открыто.
@@ -8927,7 +9014,9 @@ function botChooseHard(noise){
           val = (val - land.taken * 1.1) / 2;       // замах — это два раунда, и ответ прилетит дважды
         }
         var hq = dist[j].c, hr = ACT[c.id].kind === 'defense' && ACT[hq.id].kind === 'attack' && hq.id !== 'cross' && hq.id !== 'spin' ? resolve(hq, c) : null;
-        if(hr && ctrEarn(c, hq, {type:'atk', mult:hr.mult, shut:hr.shut})) val += ctrW;
+        var got = !!(hr && ctrEarn(c, hq, {type:'atk', mult:hr.mult, shut:hr.shut})); if(got) val += ctrW;
+        var mq = ACT[c.id].kind === 'attack' && c.id !== 'cross' && c.id !== 'spin' ? resolve(c, hq) : null;
+        val -= (ringNext(RG, [hq, c], [e.taken, e.dealt], [!!(mq && ctrEarn(hq, c, {type:'atk', mult:mq.mult, shut:mq.shut})), got], [F[0].st, F[1].st]) - RG) * RG_W;
         var mr = COMBO[c.id] ? resolve(c, hq) : null; if(mr && mr.shut) val -= CTR_WORTH;              // угаданная серия открывает
         v += dist[j].p * val;
       }
@@ -9015,6 +9104,8 @@ function botChoose(){
   if(me.ctr){ w.cross = w.spinH = w.spinB = 0; w.block *= .3; w.bblock *= .3; w.slip *= .3; w.step *= .2; }   // соперник открылся — бить, пока не поздно
   if(op.wind && F[1].hp > F[0].hp){ w.step *= 2.2; w.jabH *= 1.3; w.cross *= .5; w.spinH *= .6; w.spinB *= .6; }      // второе дыхание соперника пережидают на дистанции
   if(op.ctr){ w.block *= 1.7; w.bblock *= 1.7; w.slip *= 1.5; w.step *= 1.6; w.cross *= .5; }                  // сейчас прилетит — закрыться
+  if(edgeOf(1)){ w.step = edgeOf(1) > 1 ? 0 : w.step * .6; w.slip *= 1.25; w.block *= 1.15; }                    // за спиной канаты — отбиваться, а не пятиться
+  if(edgeOf(0) > 1 && !tiredMe){ w.hookB *= 1.5; w.upB *= 1.4; w.hookH *= 1.3; w.duo *= 1.3; w.mix *= 1.4; w.jabH *= .8; }     // прижал — работать в упор
   if(me.inj.shin){ w.kickH *= .4; w.kickB *= .4; w.spinH *= .5; w.spinB *= .5; }
   if(tiredMe) w.duo = w.mix = 0; else if(me.st < 55){ w.duo *= .5; w.mix *= .5; }          // на серию нужны силы
   if(op.hp <= 30){ w.duo *= 1.5; w.mix *= 1.3; }
@@ -9070,6 +9161,7 @@ var MMA_W = {
 var MMA_POS = {stand:0, clinch:2, guard:7, side:12, mount:18, back:22};
 var MMA_TEMP = 14, MMA_READ_T = 5, MMA_REPEAT = 6;     // привередливость обычная и когда ход раскушен
 var MMA_MIX = .65;                                     // такую долю ходов средний делает на глаз, а не считает
+var RG_W = 4;                                          // во что бот ценит шаг к канатам
 function mmaWorth(){
   var g = GR, a = F[1], b = F[0], v = a.hp * 1.1 - b.hp + (a.st - b.st) * .16;
   if(g.top >= 0) v += (g.top === 1 ? 1 : -1) * (MMA_POS[g.pos] + g.ctrl);
@@ -9077,13 +9169,14 @@ function mmaWorth(){
   v += (b.rocked ? 7 : 0) - (a.rocked ? 7 : 0) + (b.winded ? 5 : 0) - (a.winded ? 5 : 0);
   var cw = botRead() ? 20 : 12; v += (a.ctr ? cw : 0) - (b.ctr ? cw : 0);
   if(b.ko) v += 60; if(a.ko) v -= 60;
+  if(g.pos === 'stand') v -= RG * RG_W;
   return v;
 }
 function botCalcMMA(){
   var dist = botPlayerDist(), L = legal(1), cands = [], i, k, j, z, id, opts;
-  var F0 = F, G0 = GR, C0 = choices, R0 = rngS, was = mmaWorth();
+  var F0 = F, G0 = GR, C0 = choices, R0 = rngS, E0 = RG, was = mmaWorth();
   function put(){
-    F = F0.map(function(f){ var q = Object.assign({}, f); q.inj = injCopy(f.inj); return q; });
+    RG = E0; F = F0.map(function(f){ var q = Object.assign({}, f); q.inj = injCopy(f.inj); return q; });
     GR = Object.assign({}, G0); GR.turned = G0.turned.slice(); GR.sub = G0.sub ? Object.assign({}, G0.sub) : null;
   }
   simOn = true;
@@ -9106,7 +9199,7 @@ function botCalcMMA(){
         cands.push({c:c, v:v});
       }
     }
-  } finally { simOn = false; F = F0; GR = G0; choices = C0; rngS = R0; }
+  } finally { simOn = false; RG = E0; F = F0; GR = G0; choices = C0; rngS = R0; }
   var mx = -1e9, all = 0, acc = 0, temp = botRead() ? MMA_READ_T : MMA_TEMP, pick = cands[cands.length - 1].c;
   for(i = 0; i < cands.length; i++) mx = Math.max(mx, cands[i].v);
   for(i = 0; i < cands.length; i++) all += cands[i].w = Math.exp((cands[i].v - mx) / temp);
@@ -9185,6 +9278,8 @@ function botChooseMMA(){
     if(w.block != null) w.block *= 3.2; if(w.slip != null) w.slip *= 2.2;
     if(w.bblock != null) w.bblock *= 2.2; if(w.sprawl != null) w.sprawl *= .3;
   }
+  if(g.pos === 'stand' && edgeOf(0) > 1 && w.shoot != null) w.shoot *= 1.6;          // прижал — вязать
+  if(g.pos === 'stand' && edgeOf(1) && w.step != null) w.step *= .6;
   if(botLastKey && w[botLastKey] != null) w[botLastKey] *= .6;
   var key = pickWeightedKey(w);
   botLastKey = key;
@@ -9245,6 +9340,7 @@ function sceneBefore(rec){
     disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i]; disp[i].inj = rec.before.inj && rec.before.inj[i];
   }
   if(rec.mma) setRP(rec.before.pos, rec.before.top, rec.before.sub);
+  ringSnap(rec.before.rg);
 }
 function rewatchRound(){
   if(animating || !lastRec) return;
@@ -9482,7 +9578,7 @@ function beginFight(){
 }
 
 function resetRing(){
-  setRP(GR ? GR.pos : 'stand', GR ? GR.top : -1, GR ? GR.sub : null);
+  setRP(GR ? GR.pos : 'stand', GR ? GR.top : -1, GR ? GR.sub : null); ringSnap(RG);
   clearTimeout(rpTimer); clearTimeout(openT); replay = null; paused = false;
   seq = null; animating = false; skipEl.classList.add('off'); musicStop();
   clearPops(); parts.length = 0; rays.length = 0; cams.length = 0; conf.length = 0; winFx = 0; freeze = 0; slowT = 0; dazeT = 0; shake = 0; flashA = 0;

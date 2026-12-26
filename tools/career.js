@@ -24,7 +24,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
       for(const c of order){ let q=await p.$('[data-go="camp-'+c+'"]:not([disabled])'); if(!q) q=await p.$('[data-go="camp-train"]'); await q.click(); if(await p.$('[data-go="camp-hook"]') && c!=='train') { const h=await p.$('[data-go="camp-hook"]:not([disabled])'); if(h) await h.click(); } }
       const a=await p.evaluate(()=>{ const st=careerLoad(); st.n=injKeys(st.inj).length; return st; }); camp=a.did; did.push(a.did);
       if(a.camp) camps.push('выбор не записался');
-      if(a.did==='heal' && (a.hp!==Math.min(100,before.hp+30) || a.n)) camps.push('лечение не лечит');
+      if(a.did==='heal' && (a.hp!==Math.min(100,before.hp+35) || a.n)) camps.push('лечение не лечит');
       if(a.did==='study' && !(a.seen>>a.stage&1)) camps.push('изучение не открыло слабое место');
       if(ACT_IDS.includes(a.did) && (a.tr[a.did]|0)!==(before.tr[a.did]|0)+1) camps.push('тренировка не записалась');
       if(a.did!=='heal' && (a.hp!==before.hp || JSON.stringify(a.inj)!==JSON.stringify(before.inj))) camps.push('травмы пропали сами');
