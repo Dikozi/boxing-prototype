@@ -13,10 +13,10 @@ const JUMP = 2.2;         // на сколько единиц трибуна п�
   const b = await chromium.launch(); let bad = 0; const errs = [];
   const say = (ok, t) => { if(!ok) bad++; console.log((ok ? '  ✔ ' : '  ✖ ') + t); };
   const open = async dsf => { const p = await b.newPage({viewport:{width:420, height:800}, deviceScaleFactor:dsf}); p.on('pageerror', e => errs.push('' + e)); await p.goto(FILE); await p.waitForTimeout(600); return p; };
-  const looks = async () => {   // крупно: на мелком силуэте край в пиксель стоит процент
+  const looks = async track => {   // крупно: на мелком силуэте край в пиксель стоит процент
     const p = await open(2);
-    const r = await p.evaluate(() => {
-      window.requestAnimationFrame = () => 0; const N = CAREER.length, out = {n:CAREER.map(c => c.n), build:0, mesh:[], girth:[], shape:[1e9, ''], head:[1e9, '']};
+    const r = await p.evaluate(track => {
+      setTrack(track); window.requestAnimationFrame = () => 0; const N = CAREER.length, out = {n:CAREER.map(c => c.n), build:0, mesh:[], girth:[], shape:[1e9, ''], head:[1e9, '']};
       const list = [LOOK0].concat(CAREER.map(c => c.sk.look)), prof = [];
       for(const L of list) for(const mma of [false, true]){
         const t = performance.now(), m = g3Model(mma, L); out.build = Math.max(out.build, performance.now() - t);
@@ -50,7 +50,8 @@ const JUMP = 2.2;         // на сколько единиц трибуна п�
       }
       careerSkin(-1); out.back = SKIN[1].look === null;
       return out;
-    });
+    }, track);
+    console.log('  — ' + (track === 'mma' ? 'лестница ММА' : 'лестница бокса'));
     say(r.mesh.every(m => m[0] === 0 && m[1] > 3000), 'моделей собрано ' + r.mesh.length + ', битых чисел нет, треугольников ' + Math.min(...r.mesh.map(m => m[1])) + '…' + Math.max(...r.mesh.map(m => m[1])));
     say(r.build <= BUILD, 'сборка модели ' + Math.round(r.build) + ' мс (порог ' + BUILD + ')');
     say(r.area > 2000 && r.shape[0] >= SHAPE, 'силуэт ' + r.area + ' точек, самые похожие расходятся на ' + r.shape[0].toFixed(1) + ' % (порог ' + SHAPE + '): ' + r.shape[1]);
@@ -83,7 +84,7 @@ const JUMP = 2.2;         // на сколько единиц трибуна п�
     say(r.heat[0] === 0 && r.heat[1] > .6 && r.heat[2] < .1, 'накал: начало ' + r.heat[0].toFixed(2) + ', равный бой на исходе ' + r.heat[1].toFixed(2) + ', избиение ' + r.heat[2].toFixed(2));
     await p.close();
   };
-  await looks(); await halls();
+  await looks('klinch'); await looks('mma'); await halls();
   say(!errs.length, 'ошибок на странице нет' + (errs[0] ? ': ' + errs[0] : ''));
   await b.close(); console.log(bad ? '✖ внешность и залы: провалов ' + bad : '✔ внешность и залы: соперники узнаются, залы разные, трибуна живая'); process.exit(bad ? 1 : 0);
 })();
