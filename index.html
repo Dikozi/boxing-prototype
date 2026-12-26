@@ -56,6 +56,7 @@ body{
 @media (max-width:899px) and (max-height:699px){ body.choosing #ring.slim{height:0;flex:0 0 auto} body.choosing #panel{flex:1 1 auto} }
 /* Карьера — не бой: журнал и полоски пусты, а на низком экране лишний и ринг. */
 @media (max-width:899px){ body.career #logWrap{display:none} body.career #panel{gap:8px} body.career #panel .card{margin:0} body.career #panel>*{flex:0 0 auto} }
+.defs{display:flex;align-items:center;gap:12px}.defs b{font:700 44px/1 var(--disp);color:var(--gold)}.defs span{font-size:15px;line-height:1.35}.defs i{font-style:normal;color:var(--dim);font-size:13px}.defs .r{margin-left:auto;text-align:right}
 @media (max-width:899px) and (max-height:760px){ body.career #ring.slim{height:0;flex:0 0 auto} }
 @media (max-width:899px) and (max-height:480px){ body.choosing .grid{grid-template-columns:repeat(4,1fr)} }
 @media (max-width:899px) and (min-height:700px){ body.choosing #ring.slim{min-height:84px;border-bottom-width:1px} }
@@ -76,7 +77,7 @@ body{
 .inj b{display:block;padding:2px 3px;border-radius:5px;background:#5c1620;border:1px solid #a53343;font-weight:400}
 .injc{font-size:12px;line-height:1.45;color:#e8b9bf;padding:8px 11px;text-align:left}
 .btn.camp{text-align:left;padding:9px 14px;margin:0 0 7px;font-size:17px;flex:none} .grid .btn.camp{margin:0} .btn.camp b{display:block} .btn.camp .s{display:block;margin-top:1px;font:400 13px/1.3 var(--body, sans-serif);letter-spacing:0;color:var(--dim);text-transform:none} .btn.camp:disabled{opacity:.4}
-.kits{display:flex;flex-wrap:wrap;gap:6px} .btn.kit{flex:1 1 30%;width:auto;margin:0;padding:8px 6px;font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px} .btn.kit i{width:16px;height:16px;border-radius:4px;border:3px solid} .btn.kit.on{border-color:var(--gold)}
+.kits{display:flex;flex-wrap:wrap;gap:6px} .btn.kit{flex:1 1 30%;width:auto;margin:0;padding:8px 6px;font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px} .btn.kit i{width:16px;height:16px;border-radius:4px;border:3px solid} .btn.kit.on{border-color:var(--gold)} .kits.k4 .btn.kit{flex:0 1 calc(25% - 5px);font-size:11px;padding:8px 2px;gap:4px;letter-spacing:.02em}
 .inj b.new{animation:barFlash .9s ease-out}
 .bar.flash{animation:barFlash .45s ease-out}
 @keyframes barFlash{0%{box-shadow:inset 0 0 0 0 #fff0}25%{box-shadow:inset 0 0 12px 2px #ffffff9e}100%{box-shadow:inset 0 0 0 0 #fff0}}
@@ -5483,7 +5484,14 @@ function prof(P, t, c){
    перед худым. */
 var LOOK0 = {chest:1, waist:1, neck:1, arm:1, leg:1, mus:1, belly:0, head:1, jaw:0, chin:0, nose:0, crook:0, brow:0, cheek:0, hair:'short', beard:'', band:0, ink:0, scar:0, belt:0};
 var G3L = LOOK0;                                    // внешность, по которой сейчас строится модель
-function lookOf(i){ var s = SKIN[i]; return i === 0 && careerOn && B[0].win && B[0].win.raised ? beltLook(careerFoe) : s && s.look || LOOK0; }
+/* Пояс виден на победителе карьеры, а на защите — ещё и на выходе: на том, чей он сейчас. */
+function lookOf(i){
+  var s = SKIN[i], L = s && s.look || LOOK0;
+  if(!careerOn || i > 1) return L;                  // третий — судья
+  if(i === 0 && B[0].win && B[0].win.raised) return beltLook(careerDef ? BELTS.length - 1 : careerFoe);
+  if(careerDef && intro && intro.kind === 'gong' && careerDef.belt === (i ? 0 : 1)) return i ? L.champ || (L.champ = Object.assign({}, L, {id:0, belt:BELTS.length})) : beltLook(BELTS.length - 1);
+  return L;
+}
 var LOOK_B = []; function beltLook(k){ return LOOK_B[k] || (LOOK_B[k] = mkLook({belt:k + 1})); }       // победитель карьеры выходит к залу в поясе
 function girth(i, head){ var l = lookOf(i); return head ? 4.75 * (l.head - 1) : 4.1 * (l.waist - 1) + .8 * l.belly; }
 function headR(az, el, bare){
@@ -6588,7 +6596,8 @@ function introCam(){
   if(n.kind !== 'gong') return {x:(B[0].J.hip.x + B[1].J.hip.x) / 2, y:46, z:1.22, k:90, c:19};
   if(n.s < 0 || n.s > 1) return null;
   var J = B[n.s].drawJ || B[n.s].J, e = (n.t - n.s * INTRO_A) / INTRO_A;
-  return {x:J.neck.x, y:J.neck.y + 7.4, z:Math.min(2.1, VW / SC / 46) * (1 + .07 * e), k:230, c:30};
+  var bl = lookOf(n.s).belt ? 1 : 0;                // в поясе — план шире и ниже, чтобы плашка с именем его не закрыла
+  return {x:J.neck.x, y:J.neck.y + 7.4 + 8 * bl, z:Math.min(2.1, VW / SC / 46) * (1 - .24 * bl) * (1 + .07 * e), k:230, c:30};
 }
 function drawIntro(){
   if(!intro) return;
@@ -6616,8 +6625,8 @@ function drawIntro(){
   cx.restore();
 }
 function introSub(i){
-  if(careerOn && i === 1) return careerLoad().seen >> careerFoe & 1 ? 'Слабое место: ' + CAREER[careerFoe].weak : CAREER[careerFoe].say;
-  if(careerOn){ var st = careerLoad(); return st.wins || st.losses ? 'Побед ' + st.wins + ' · поражений ' + st.losses : 'Первый бой на лестнице'; }
+  if(careerOn && i === 1) return vsKnown() ? 'Слабое место: ' + vsNow().weak : vsNow().say;
+  if(careerOn){ var st = careerLoad(); if(careerDef) return st.belt ? 'Чемпион · защит подряд ' + st.def : 'Возвращает свой пояс'; return st.wins || st.losses ? 'Побед ' + st.wins + ' · поражений ' + st.losses : 'Первый бой на лестнице'; }
   if(game === 'mma') return F[i].S && F[i].S.name || '';
   return mode === 'cpu' && i === 1 ? 'Уровень: ' + LVL_NAME[botLevel].toLowerCase() : (i ? 'Красный угол' : 'Синий угол');
 }
@@ -7457,7 +7466,7 @@ function screenStart(){
     (sharedCode ? '<button class="btn gold big" data-go="shared">📼 СМОТРЕТЬ ПРИСЛАННЫЙ БОЙ</button>' : '') +
     (fightSaved() ? '<button class="btn big" data-go="resume">⏯ ПРОДОЛЖИТЬ БОЙ</button>' : '') +
     '<button class="btn gold big" data-go="game-klinch">🥊 КЛИНЧ<br><span class="s">бокс в стойке</span></button>' +
-    '<button class="btn big" data-go="career">🏆 КАРЬЕРА<br><span class="s">пять соперников подряд</span></button>' +
+    '<button class="btn big" data-go="career">🏆 КАРЬЕРА<br><span class="s">' + (careerLoad().stage >= CAREER.length ? 'защита пояса' : 'пять соперников и пояс') + '</span></button>' +
     '<button class="btn big" data-go="game-mma">🤼 ММА<br><span class="s">удары, клинч, партер и приёмы</span></button>' +
     (hapHas() ? '<button class="btn ghost" data-go="hap">📳 ВИБРАЦИЯ: ' + (hapOn ? 'ВКЛ' : 'ВЫКЛ') + '</button>' : '') +
     '<details><summary>Правила бокса</summary><div class="body">' +
@@ -7500,6 +7509,7 @@ function screenStart(){
     '</div></details>';
 }
 
+function vsKnown(){ return careerDef ? careerDef.seen : careerLoad().seen >> careerFoe & 1; }
 function careerTrain(st){ return CAMP_HIT.filter(function(k){ return st.tr[k]; }).map(function(k){ return ACT[k].em + ' ' + ACT[k].name + ' +' + Math.round(st.tr[k] * TR_STEP * 100) + '%'; }).join(' · '); }
 function careerDid(st){
   if(!st.did) return '';
@@ -7507,18 +7517,38 @@ function careerDid(st){
        : ACT[st.did] ? 'Ты поставил удар: ' + ACT[st.did].name.toLowerCase() + ' теперь +' + Math.round((st.tr[st.did]|0) * TR_STEP * 100) + '% урона.' : '';
 }
 function screenCamp(st){
-  var foe = CAREER[st.stage], hurt = careerHurt(st), seen = st.seen >> st.stage & 1;
+  var foe = foeOf(st), hurt = careerHurt(st), seen = foe.seen;
   function b(go, on, t, d){ return '<button class="btn camp" data-go="camp-' + go + '"' + (on ? '' : ' disabled') + '><b>' + t + '</b><span class="s">' + d + '</span></button>'; }
   if(campPick) return '<div class="hdr">Какой удар поставить?</div><div class="grid">' + CAMP_HIT.map(function(k){ var v = st.tr[k]|0;
       return b(k, v < TR_MAX, ACT[k].em + ' ' + ACT[k].name, v < TR_MAX ? (v ? 'сейчас +' + Math.round(v * TR_STEP * 100) + '%, станет +' : 'урон +') + Math.round((v + 1) * TR_STEP * 100) + '%' : 'предел'); }).join('') + '</div>' +
       '<button class="btn ghost" data-go="camp-back">← К выбору</button>';
-  return '<div class="hdr">Дальше ' + foe.n + '. До боя успеешь одно</div>' +
+  return '<div class="hdr">' + (st.stage < CAREER.length ? 'Дальше ' + foe.n + '. ' : '') + 'До боя успеешь одно</div>' +
     b('heal', hurt, '🩹 ЛЕЧИТЬСЯ', hurt ? (st.hp < MAX_HP ? 'здоровье ' + st.hp + ' → ' + Math.min(MAX_HP, st.hp + CAMP_HEAL) + (injKeys(st.inj).length ? ', все травмы пройдут' : '') : 'все травмы пройдут') : 'ты цел, лечить нечего') +
     b('train', true, '🥊 СТАВИТЬ УДАР', 'один удар навсегда +' + Math.round(TR_STEP * 100) + '% урона') +
     b('study', !seen, '🔍 ИЗУЧАТЬ СОПЕРНИКА', seen ? 'его слабое место ты уже знаешь' : 'откроется его слабое место');
 }
+/* После титула лестницы нет — есть пояс, счёт защит и следующий претендент. */
+function defWord(n){ var d = n % 10, h = n % 100; return d === 1 && h !== 11 ? 'защита' : d > 1 && d < 5 && (h < 12 || h > 14) ? 'защиты' : 'защит'; }
+function screenTitle(st){
+  var f = foeOf(st), camp = st.camp, ic = injCard(st.inj), tr = careerTrain(st), last = careerDid(st), nk = DEF_KIT.filter(function(n){ return st.kits < CAREER.length + 1 + DEF_KIT.indexOf(n); })[0];
+  return (camp ? '' : '<h2>👑 ' + (st.belt ? 'ТЫ ЧЕМПИОН' : 'ПОЯС ПОТЕРЯН') + '</h2>') +
+    '<div class="card title"><div class="defs"><b>' + st.def + '</b><span>' + defWord(st.def) + ' подряд<br><i>рекорд ' + st.best + '</i></span><span class="r">❤ ' + st.hp + '<br><i>' + st.wins + ' : ' + st.losses + '</i></span></div>' +
+      (tr && !camp ? '<div class="sub">' + tr + '</div>' : '') + (!camp && last ? '<div class="sub gold">' + last + '</div>' : '') + '</div>' + (camp ? '' : ic) +
+    '<div class="card" style="border-color:var(--gold)"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:24px">' + f.ico + '</span><span style="flex:1;min-width:0">' +
+      '<b style="display:block;font-family:var(--disp);letter-spacing:.06em">' + f.n + (st.belt ? ' ВЕРНУЛСЯ' : ' ДЕРЖИТ ПОЯС') + '</b>' +
+      '<span class="sub" style="display:block;margin:2px 0 0;text-align:left">' + f.say + ' Бьёт сильнее на ' + Math.round(f.pow * 100) + ' %, уровень ' + LVL_NAME[f.lvl].toLowerCase() + '.' + (f.seen ? '<br><b class="gold">Слабое место:</b> ' + f.weak : '') + '</span></span></div></div>' +
+    (camp ? screenCamp(st) : '<button class="btn gold big" data-go="career-fight">' + (st.belt ? 'ЗАЩИЩАТЬ ПОЯС' : 'ВЕРНУТЬ ПОЯС') + '</button>') +
+    screenKits(st) + (nk ? '<div class="sub">Новая форма — за ' + nk + ' ' + defWord(nk) + ' подряд.</div>' : '') +
+    '<button class="btn ghost" data-go="career-reset">НАЧАТЬ КАРЬЕРУ ЗАНОВО</button>' +
+    '<button class="btn ghost" data-go="home">← Назад</button>';
+}
+function screenKits(st){
+  return st.kits ? '<div class="hdr">Форма</div><div class="kits' + (st.kits > 5 ? ' k4' : '') + '">' + KITS.slice(0, st.kits + 1).map(function(K, i){
+    return '<button class="btn kit' + (i === st.kit ? ' on' : '') + '" data-go="kit-' + i + '" aria-label="Форма: ' + K.n + '"><i style="background:' + K.c + ';border-color:' + K.l + '"></i>' + K.n + '</button>'; }).join('') + '</div>' : '';
+}
 function screenCareer(){
-  var st = careerLoad(), done = st.stage >= CAREER.length, h = '', camp = st.camp && !done, ic = injCard(st.inj), tr = careerTrain(st);
+  var st = careerLoad(); if(st.stage >= CAREER.length) return screenTitle(st);
+  var h = '', camp = st.camp, ic = injCard(st.inj), tr = careerTrain(st);
   for(var k = 0; k < CAREER.length; k++){
     var beat = k < st.stage, now = k === st.stage;
     h += '<div class="card" style="opacity:' + (beat ? .55 : 1) + ';border-color:' +
@@ -7535,12 +7565,10 @@ function screenCareer(){
   return '<h2>🏆 КАРЬЕРА</h2>' +
     (st.wins || st.losses ? '' : '<div class="sub">Пять соперников, у каждого свой зал и свой пояс. Травмы уходят с тобой в следующий бой, а между боями успеешь только одно: лечиться, ставить удар или изучать соперника.</div>') +
     '<div class="card"><div class="warnline">' +
-      (done ? '👑 ' + BELTS[4] + ' твой. Побед: ' + st.wins + ', поражений: ' + st.losses + '.'
-            : '❤ Здоровье ' + st.hp + ' · побед ' + st.wins + ' · поражений ' + st.losses) +
-      (tr ? '<br>' + tr : '') + (!camp && careerDid(st) ? '<br><span class="gold">' + careerDid(st) + '</span>' : '') + '</div></div>' + (done ? '' : ic) +
-    (camp ? screenCamp(st) : done ? '' : '<button class="btn gold big" data-go="career-fight">НА РИНГ: ' + CAREER[st.stage].n + '</button>') + h +
-    (st.kits ? '<div class="hdr">Форма</div><div class="kits">' + KITS.slice(0, st.kits + 1).map(function(K, i){
-      return '<button class="btn kit' + (i === st.kit ? ' on' : '') + '" data-go="kit-' + i + '" aria-label="Форма: ' + K.n + '"><i style="background:' + K.c + ';border-color:' + K.l + '"></i>' + K.n + '</button>'; }).join('') + '</div>' : '') +
+      '❤ Здоровье ' + st.hp + ' · побед ' + st.wins + ' · поражений ' + st.losses +
+      (tr ? '<br>' + tr : '') + (!camp && careerDid(st) ? '<br><span class="gold">' + careerDid(st) + '</span>' : '') + '</div></div>' + ic +
+    (camp ? screenCamp(st) : '<button class="btn gold big" data-go="career-fight">НА РИНГ: ' + CAREER[st.stage].n + '</button>') + h +
+    screenKits(st) +
     '<button class="btn ghost" data-go="career-reset">НАЧАТЬ КАРЬЕРУ ЗАНОВО</button>' +
     '<button class="btn ghost" data-go="home">← Назад</button>';
 }
@@ -7896,11 +7924,15 @@ function screenOver(){
           'font-size:19px;letter-spacing:.03em">' + F[lr.win.i].ico + ' «' + wp.say + '»</div></div>';
   }
   var cs = careerOn ? careerLoad() : null;
-  if(cs && cs.seen >> careerFoe & 1 && cs.stage <= careerFoe) say += '<div class="card"><b class="gold">Слабое место ' + CAREER[careerFoe].ico + '</b> ' + CAREER[careerFoe].weak + '</div>';
-  if(cs && cs.stage > careerFoe && lr && lr.win && lr.win.i === 0){
+  if(cs && careerDef){
+    if(cs.belt && lr && lr.win && lr.win.i === 0) say += '<div class="card"><b class="gold">👑 ' + (cs.def ? 'ЗАЩИТА № ' + cs.def : 'ПОЯС СНОВА ТВОЙ') + '</b>' + (cs.def && cs.def === cs.best ? 'Это рекорд. ' : 'Рекорд — ' + cs.best + '. ') +
+      (cs.kits > careerDef.kits ? 'Открыта форма «' + KITS[cs.kits].n + '». ' : '') + 'Следующий претендент — ' + foeOf(cs).n + '.</div>';
+    else if(!cs.belt) say += '<div class="card"><b class="gold">Пояс уходит к сопернику</b>' + (careerDef.run ? 'Защит подряд было ' + careerDef.run + '. ' : '') + 'Его слабое место: ' + careerDef.weak + '</div>';
+  } else if(cs && cs.seen >> careerFoe & 1 && cs.stage <= careerFoe) say += '<div class="card"><b class="gold">Слабое место ' + CAREER[careerFoe].ico + '</b> ' + CAREER[careerFoe].weak + '</div>';
+  if(cs && !careerDef && cs.stage > careerFoe && lr && lr.win && lr.win.i === 0){
     var hk = injKeys(cs.inj);
     say += '<div class="card"><b class="gold">🏅 ' + BELTS[careerFoe] + ' ТВОЙ</b>' + (cs.kits === careerFoe + 1 ? 'Открыта форма «' + KITS[cs.kits].n + '».' : '') +
-           (cs.stage < CAREER.length ? '<br>На следующий бой: здоровье ' + cs.hp + (hk.length ? ', травмы с тобой: ' + hk.map(function(q){ return INJ_ICO[q]; }).join(' ') : ', травм нет') + '.' : '<br>Лестница пройдена.') + '</div>';
+           (cs.stage < CAREER.length ? '<br>На следующий бой: здоровье ' + cs.hp + (hk.length ? ', травмы с тобой: ' + hk.map(function(q){ return INJ_ICO[q]; }).join(' ') : ', травм нет') + '.' : '') + '</div>';
   }
   return '<h1>' + v.t + '</h1><div class="sub">' + v.s + '</div>' + say + statCard() +
     '<div class="spacer"></div>' +
@@ -7908,7 +7940,7 @@ function screenOver(){
     /* Бой карьеры не делится кодом: в коде нет здоровья, с которым игрок
        вышел на ринг, и присланный бой разошёлся бы с настоящим. */
     (careerOn ? '' : '<button class="btn" data-go="share">🔗 ПОДЕЛИТЬСЯ БОЕМ</button>') +
-    (careerOn ? '<button class="btn gold" data-go="career-next">🏆 К ЛЕСТНИЦЕ</button>' : '') +
+    (careerOn ? '<button class="btn gold" data-go="career-next">🏆 ' + (careerLoad().stage >= CAREER.length ? 'К ПОЯСУ' : 'К ЛЕСТНИЦЕ') + '</button>' : '') +
     '<button class="btn" data-go="restart">ИГРАТЬ ЗАНОВО</button>';
 }
 
@@ -8446,19 +8478,58 @@ var CAREER = [
    st:{temp:3, reads:3, ctr:24, w:{spinH:-14, spinB:-8, cross:-12}, pose:{h0:[5, -1], h1:[1, -1], lean:0, hip:-.6, bob:1.3}},
    sk:{look:mkLook({chest:1.05, waist:.96, neck:1.13, arm:1.07, leg:1.01, mus:1.3, head:1, jaw:.35, chin:.3, nose:.3, crook:1, cheek:.3, brow:.7, hair:'back', beard:'trim', ink:4, scar:1}), skin:'#c39a78', skinL:'#e8cbaa', hair:'#6e7280', crop:0, tk:'#121317', trunk:'#4a3c08', trunkL:'#ffd257'}}
 ];
+/* ЗАЩИТА ПОЯСА. После титула побеждённые возвращаются: тело, зал и стойка свои,
+   а привычка новая и сила растёт с каждой защитой подряд. Привычка — такая же
+   таблица прибавок, как у лестницы, и слабое место у неё такое же настоящее. */
+var HABITS = [
+  {say:'Отбил ноги на мешке: бьёт ногами и с разворота.', weak:'Нога в голову гаснет о высокий блок, а голень может и не выдержать. Закройся и бей апперкотом в корпус.',
+   w:{kickH:20, kickB:5, spinH:0, spinB:-4, jabH:-7, jabB:-7, hookH:-8, hookB:-8, upH:-8, upB:-8, cross:-10, duo:-12, mix:-12, block:-3, bblock:-3, slip:-8, step:-3}},
+  {say:'Поставил двойку и гоняет её без остановки.', weak:'Двойку легко сбить: прямой в голову навстречу — и второго удара не будет.',
+   w:{duo:22, jabH:2, jabB:-8, hookH:-5, hookB:-7, upH:-7, upB:-8, kickH:-7, kickB:-7, cross:-6, spinH:-10, spinB:-10, mix:-12, block:-4, bblock:-6, slip:-7, step:1}},
+  {say:'Закрылся наглухо и ждёт, когда ты ошибёшься.', weak:'Бережёт голову, а корпус открыт: хук в корпус проходит почти всегда.',
+   w:{block:16, bblock:-5, step:1, slip:-9, jabH:2, hookH:2, hookB:-3, jabB:-3, upH:-4, upB:-5, kickH:-8, kickB:-8, cross:-9, spinH:-12, spinB:-12, duo:-8, mix:-8}},
+  {say:'Работает снизу: апперкот за апперкотом.', weak:'Апперкот в голову гаснет о высокий блок. Закройся, а потом отвечай хуком.',
+   w:{upH:18, upB:3, jabH:-2, jabB:-6, hookH:-6, hookB:-6, kickH:-8, kickB:-8, cross:-9, spinH:-10, spinB:-10, duo:-10, mix:-4, block:-3, bblock:-4, slip:-6, step:1}},
+  {say:'Поверил в один удар: замах за замахом, чаще с разворота.', weak:'На замахе он открыт: прямой в голову бьёт вдвое. Увидел, что заряжен, — закройся.',
+   w:{spinH:17, spinB:9, cross:7, block:4, step:1, bblock:-2, slip:-8, jabH:-3, jabB:-4, hookH:-6, hookB:-6, upH:-7, upB:-7, kickH:-6, kickB:-6, duo:-10, mix:-10}},
+  {say:'Лезет вплотную и бьёт связками: корпус, потом голова.', weak:'Связка не достаёт, если отойти: шаг назад — и он открыт для хука.',
+   w:{mix:18, hookB:7, hookH:-3, upH:-3, upB:-2, jabH:-6, jabB:-6, kickH:-9, kickB:-9, cross:-8, spinH:-11, spinB:-11, duo:-8, block:-5, bblock:-3, slip:-7, step:-7}}
+];
+var DEF_STEP = .02, DEF_BASE = .03, DEF_MAX = .6;       // на сколько сильнее бьёт за каждую защиту
+var DEF_MIX = 1, DEF_WISE = .09;  // такую долю ходов претендент делает на глаз, и на столько она тает: сразу «трудный» — обрыв в 20 пунктов
+var DEF_REST = 1;                   // чемпион сам назначает дату и выходит с полным здоровьем (на лестнице возвращается половина); травмы остаются
+function defPow(d){ return Math.min(DEF_MAX, DEF_BASE + DEF_STEP * d); }
+/* Очередь претендентов считается от номера боя, без броска: за круг выходят все
+   пятеро, подряд никто не повторяется, а пара «соперник и привычка» — раз в 30 боёв. */
+function titleFoe(st){
+  var c = Math.floor(st.tf / 5), k = (2 * st.tf + c + st.sd) % 5, h = (st.tf + st.sd) % HABITS.length, C = CAREER[k], H = HABITS[h], T = {}, p = defPow(st.def), mix = Math.max(0, DEF_MIX - DEF_WISE * st.def);
+  CAMP_HIT.forEach(function(q){ T[q] = p / TR_STEP; });
+  return {k:k, h:h, def:true, n:C.n, ico:C.ico, lvl:mix > .25 ? 'mid' : 'hard', say:H.say, weak:H.weak, pow:p, tr:T, seen:st.dk,
+          st:{w:H.w, mix:mix, pose:C.st.pose, chin:(C.st.chin || 0) + .04 * Math.min(5, st.def)}};
+}
+function foeOf(st){                 // с кем следующий бой: ступень лестницы или претендент
+  if(st.stage >= CAREER.length) return titleFoe(st);
+  var C = CAREER[st.stage]; return {k:st.stage, n:C.n, ico:C.ico, lvl:C.lvl, say:C.say, weak:C.weak, st:C.st, seen:st.seen >> st.stage & 1};
+}
 var CAREER_FLOOR = 45;              // ниже этого на следующий бой не выходят
-var careerOn = false, careerFoe = 0, careerScored = false;
+var careerOn = false, careerFoe = 0, careerScored = false, careerDef = null;      // careerDef — претендент, если идёт защита пояса
+function vsNow(){ return careerDef || CAREER[careerFoe]; }
 var SKIN0 = [];                     // нетронутая палитра углов, чтобы возвращать её после карьеры
 for(var _sk = 0; _sk < SKIN.length; _sk++){ var _c = {}; for(var _k in SKIN[_sk]) _c[_k] = SKIN[_sk][_k]; SKIN0.push(_c); }
 /* Пояс и форма — за каждую победу. Перчатки остаются синими: по ним читается угол. */
 var BELTS = ['ПОЯС ЗАЛА № 5', 'ЗАВОДСКОЙ ПОЯС', 'ПОЯС ПРИЧАЛА', 'ПОДВАЛЬНЫЙ ПОЯС', 'ПОЯС ЧЕМПИОНА'];
 var KITS = [{n:'СИНЯЯ', c:'#2a5cb0', l:'#5a9cf5'}, {n:'БЕЛАЯ', c:'#dfe6f0', l:'#3f86ff', boot:'#e4eaf4'}, {n:'ОГОНЬ', c:'#1d1714', l:'#ff8a2b', boot:'#1d1714'},
-            {n:'ИЗУМРУД', c:'#0d6142', l:'#f0dc8c', boot:'#0b2a1e'}, {n:'ПУРПУР', c:'#4c2385', l:'#ecd9ff', boot:'#2a1748'}, {n:'ЧЕМПИОН', c:'#c78f1e', l:'#fff2c0', boot:'#e9edf4'}];
+            {n:'ИЗУМРУД', c:'#0d6142', l:'#f0dc8c', boot:'#0b2a1e'}, {n:'ПУРПУР', c:'#4c2385', l:'#ecd9ff', boot:'#2a1748'}, {n:'ЧЕМПИОН', c:'#c78f1e', l:'#fff2c0', boot:'#e9edf4'},
+            {n:'ЛЁД', c:'#6fcbe0', l:'#0d3a66', boot:'#e6f6fb'}, {n:'НЕОН', c:'#e0559c', l:'#ffe0f2', boot:'#26121e'}];
+var DEF_KIT = [3, 7];                // за столько защит подряд открываются две последние формы
 var CAMP_HEAL = 30;                  // лечение прибавляет здоровья и снимает все травмы
 var CAMP_HIT = ['jab', 'hook', 'uppercut', 'kick', 'spin', 'cross'], campPick = false;
 /* inj — травмы, с которыми выходишь на бой; tr — ступени тренировки; camp —
-   выбор перед боем ещё не сделан; did — что выбрал; kits — сколько форм открыто. */
-function careerNew(kits, kit){ return {stage:0, hp:MAX_HP, wins:0, losses:0, seen:0, inj:injNew(), tr:{}, camp:0, did:'', kits:kits || 0, kit:kit || 0}; }
+   выбор перед боем ещё не сделан; did — что выбрал; kits — сколько форм открыто.
+   После титула: belt — пояс у тебя, def — защит подряд, best — рекорд, tf — номер
+   претендента, dk — его слабое место открыто, sd — сдвиг очереди. */
+function careerNew(old){ old = old || {}; return {stage:0, hp:MAX_HP, wins:0, losses:0, seen:0, inj:injNew(), tr:{}, camp:0, did:'', kits:old.kits || 0, kit:old.kit || 0,
+                                                 belt:1, def:0, best:old.best || 0, tf:0, dk:0, sd:Math.floor(Math.random() * 30)}; }
 function careerLoad(){
   try {
     var raw = localStorage.getItem('klinch.career');
@@ -8468,7 +8539,8 @@ function careerLoad(){
         CAMP_HIT.forEach(function(k){ var v = clamp(o.tr && o.tr[k]|0, 0, TR_MAX); if(v) T[k] = v; });
         return {stage:st, hp:clamp(o.hp|0, CAREER_FLOOR, MAX_HP), wins:o.wins|0, losses:o.losses|0, seen:o.seen|0,
                 inj:{shin:!!q.shin, hand:[!!h[0], !!h[1]], ribs:!!q.ribs, eye:!!q.eye, head:0, body:0}, tr:T,
-                camp:o.camp && st > 0 && st < CAREER.length ? 1 : 0, did:typeof o.did === 'string' ? o.did.slice(0, 12) : '', kits:ks, kit:clamp(o.kit == null ? ks : o.kit|0, 0, ks)};
+                camp:o.camp && st > 0 ? 1 : 0, did:typeof o.did === 'string' ? o.did.slice(0, 12) : '', kits:ks, kit:clamp(o.kit == null ? ks : o.kit|0, 0, ks),
+                belt:o.belt === 0 ? 0 : 1, def:Math.max(0, o.def|0), best:Math.max(0, o.best|0, o.def|0), tf:Math.max(0, o.tf|0), dk:o.dk ? 1 : 0, sd:Math.max(0, o.sd|0)};
       } }
   } catch(e){}
   return careerNew();
@@ -8486,14 +8558,14 @@ function careerSkin(k){
   headFaceReset();
 }
 function headFaceReset(){}          // задел: если появится кэш лиц, чистить здесь
-function careerStart(k){
+function careerStart(k, foe){
   var st = careerLoad();
-  careerOn = true; careerFoe = k; careerScored = false;
-  game = 'klinch'; mode = 'cpu'; setBotLevel(CAREER[k].lvl);
+  careerOn = true; careerFoe = k; careerScored = false; careerDef = foe && foe.def ? foe : null; if(careerDef){ careerDef.kits = st.kits; careerDef.run = st.def; careerDef.belt = st.belt; }
+  game = 'klinch'; mode = 'cpu'; setBotLevel(vsNow().lvl);
   careerSkin(k);
   beginFight();
   F[0].hp = st.hp; F[0].inj = injCopy(st.inj); F[0].tr = st.tr;      // разбитый прошлый бой и тренировка переносятся сюда
-  F[1].name = CAREER[k].n; F[1].ico = CAREER[k].ico;
+  F[1].name = CAREER[k].n; F[1].ico = CAREER[k].ico; F[1].tr = careerDef ? careerDef.tr : null;
   document.getElementById('cn1').textContent = F[1].name;   // у соперника карьеры имя вместо «КРАСНЫЙ УГОЛ»
   syncDisp();
 }
@@ -8507,13 +8579,20 @@ function careerScore(){
   var st = careerLoad(), a = F[0].hp, o = F[1].hp;
   var won = !F[0].ko && a > 0 && (F[1].ko || o <= 0 || a > o);      // с переломом проигрывают и при большем здоровье
   if(won){
-    st.wins++; st.stage = Math.min(CAREER.length, careerFoe + 1);
-    st.hp = clamp(F[0].hp + Math.round((MAX_HP - F[0].hp) * .5), CAREER_FLOOR, MAX_HP);
+    st.wins++;
+    if(careerDef){                                  // отстоял пояс или вернул его — тогда счёт пошёл заново
+      if(st.belt) st.def++; else { st.belt = 1; st.def = 0; }
+      st.best = Math.max(st.best, st.def); st.tf++;
+      DEF_KIT.forEach(function(n, i){ var q = CAREER.length + 1 + i; if(st.def >= n && st.kits < q) st.kits = st.kit = q; });
+    } else st.stage = Math.min(CAREER.length, careerFoe + 1);
+    st.dk = 0;
+    st.hp = clamp(F[0].hp + Math.round((MAX_HP - F[0].hp) * (st.stage >= CAREER.length ? DEF_REST : .5)), CAREER_FLOOR, MAX_HP);
     st.inj = injCopy(F[0].inj); st.inj.head = st.inj.body = 0;            // травма сама не проходит
-    st.camp = st.stage < CAREER.length ? 1 : 0; st.did = '';
+    st.camp = 1; st.did = '';
     if(st.stage > st.kits) st.kits = st.kit = Math.min(st.stage, KITS.length - 1);     // новая форма сразу надета
   } else {                                          // проиграл — отлежался и разглядел слабое место
-    st.losses++; st.hp = MAX_HP; st.inj = injNew(); st.seen |= 1 << careerFoe; st.did = 'rest'; st.camp = 0;
+    st.losses++; st.hp = MAX_HP; st.inj = injNew(); st.did = 'rest'; st.camp = 0;
+    if(careerDef){ st.belt = 0; st.def = 0; st.dk = 1; } else st.seen |= 1 << careerFoe;
   }
   careerSave(st);
 }
@@ -8522,11 +8601,11 @@ function careerHurt(st){ return st.hp < MAX_HP || injKeys(st.inj).length > 0; }
 function careerCamp(what){
   var st = careerLoad(); if(!st.camp) return false;
   if(what === 'heal'){ if(!careerHurt(st)) return false; st.hp = Math.min(MAX_HP, st.hp + CAMP_HEAL); st.inj = injNew(); }
-  else if(what === 'study'){ if(st.seen >> st.stage & 1) return false; st.seen |= 1 << st.stage; }
+  else if(what === 'study'){ if(foeOf(st).seen) return false; if(st.stage >= CAREER.length) st.dk = 1; else st.seen |= 1 << st.stage; }
   else { if(CAMP_HIT.indexOf(what) < 0 || (st.tr[what]|0) >= TR_MAX) return false; st.tr[what] = (st.tr[what]|0) + 1; }
   st.camp = 0; st.did = what; campPick = false; careerSave(st); return true;
 }
-function careerQuit(){ careerOn = false; careerSkin(-1); }
+function careerQuit(){ careerOn = false; careerDef = null; careerSkin(-1); }
 function botRandomLegal(i){                          // ошибка лёгкого уровня: любой допустимый ход
   var ids = legal(i), id = ids[Math.floor(Math.random() * ids.length)];
   return ACT[id].level ? {id:id, lvl:Math.random() < .5 ? 'head' : 'body'} : {id:id};
@@ -8613,7 +8692,7 @@ var CTR_WORTH = 8;        // во что трудный ценит контра�
 /* Стиль соперника карьеры: надбавка к цене хода в единицах урона. Ключ хода —
    тот же, что у весов лёгкого бота, поэтому одна таблица служит обоим. */
 var KEY_OF = {jab:'jab', uppercut:'up', hook:'hook', kick:'kick', spin:'spin'};
-function styleNow(){ return careerOn && CAREER[careerFoe] ? CAREER[careerFoe].st : null; }
+function styleNow(){ return careerOn && vsNow() ? vsNow().st : null; }
 function styleOf(c){
   var t = styleNow(); if(!t) return 0;
   var k = KEY_OF[c.id] ? KEY_OF[c.id] + (c.lvl === 'body' ? 'B' : 'H') : c.id;
@@ -8728,7 +8807,9 @@ function pickWeightedKey(w){
   return keys[keys.length - 1];
 }
 function botChoose(){
-  if(botLevel === 'hard' || (botLevel === 'mid' && Math.random() >= BOT_MIX) || Math.random() < (botRead() ? READ_P[botLevel] || 0 : 0)) return botChooseHard(.6);
+  var mx = styleNow() && styleNow().mix;            // претендент на пояс умнеет плавно, а не ступенями
+  if(mx != null ? Math.random() >= mx : botLevel === 'hard' || (botLevel === 'mid' && Math.random() >= BOT_MIX)) return botChooseHard(.6);
+  if(Math.random() < (botRead() ? READ_P[botLevel] || 0 : 0)) return botChooseHard(.6);
   var me = F[1], op = F[0], tiredMe = me.st < LOW_ST;
   var w = {jabH:20, jabB:14, upH:10, upB:7, hookH:9, hookB:6, kickH:7, kickB:6, spinH:4, spinB:4, cross:7,
            duo:8, mix:7, block:12, bblock:10, slip:12, step:8};
@@ -9093,8 +9174,8 @@ P.addEventListener('click', function(ev){
   }
   if(go === 'share'){ fightShare(t); return; }
   if(go === 'career'){ careerQuit(); phase = 'career'; render(); return; }
-  if(go === 'career-fight'){ var cs = careerLoad(); if(cs.stage < CAREER.length && !cs.camp) careerStart(cs.stage); render(); return; }
-  if(go === 'career-reset'){ var c0 = careerLoad(); careerSave(careerNew(c0.kits, c0.kit)); campPick = false; render(); return; }      // заслуженная форма остаётся
+  if(go === 'career-fight'){ var cs = careerLoad(); if(!cs.camp){ var cf = foeOf(cs); careerStart(cf.k, cf); } render(); return; }
+  if(go === 'career-reset'){ var c0 = careerLoad(); careerSave(careerNew(c0)); campPick = false; render(); return; }      // заслуженная форма остаётся
   if(go && go.indexOf('camp-') === 0){ if(go === 'camp-train') campPick = true; else if(go === 'camp-back') campPick = false; else careerCamp(go.slice(5)); render(); return; }
   if(go && go.indexOf('kit-') === 0){ var ck = careerLoad(); ck.kit = clamp(+go.slice(4)|0, 0, ck.kits); careerSave(ck); render(); return; }
   if(go === 'career-next'){ careerQuit(); replayStop(); newFight(); resetRing(); phase = 'career'; render(); return; }
