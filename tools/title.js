@@ -3,7 +3,7 @@
 // тем труднее, проигрыш забирает пояс, а рекорд и форма остаются. Пороги записаны до подбора чисел.
 const { chromium } = require('./pw');
 const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '..', 'index.html');
-const T = {
+const T = {tall:8, 
   weak:9,                 // знающий слабое место выигрывает чаще случайного игрока на столько пунктов
   apart:.25,              // привычки отличаются друг от друга и от прежнего почерка бойца
   grow:4,                 // от защиты к защите (0 → 4 → 8) шансы игрока падают не меньше чем на столько
@@ -65,6 +65,11 @@ const N = +process.env.N || 240;
   say(nh[0] >= T.apart && no[0] >= T.apart, 'похожее всего: привычки ' + nh[1] + ' ' + nh[0].toFixed(2) + ', с прежним почерком ' + no[1] + ' ' + no[0].toFixed(2) + ' (порог ' + T.apart + ')');
   const av = k => H.reduce((a, q) => a + q[k], 0) / 6; say(av('key') - av('d4') >= T.grow && av('d4') - av('d8') >= T.grow, 'с каждой защитой труднее: ' + av('key').toFixed(1) + ' → ' + av('d4').toFixed(1) + ' → ' + av('d8').toFixed(1) + '% (шаг ≥ ' + T.grow + ')');
   say(S.avg >= T.run[0] && S.avg <= T.run[1] && !S.rep, 'серия защит в среднем ' + S.avg.toFixed(2) + ', лучшая ' + S.max + ', сразу теряют пояс ' + S.zero.toFixed(0) + '% (средняя от ' + T.run.join(' до ') + '); жмёт наугад — ' + S0.avg.toFixed(1) + '; подряд один и тот же ' + S.rep + ' раз, разных пар ' + S.pairs);
+  /* Высокий шрифт: на сервере и на чужом телефоне строки выше, чем здесь. Худший из 30 боёв, все травмы разом, строка в полтора кегля. */
+  const tall = await (async () => { const p = await open({width:393, height:660}); await p.addStyleTag({content:'#panel *{line-height:1.5 !important}'}); const q = await p.evaluate(() => { const o = {'выбор':[999, 0], 'защита':[999, 0], 'реванш':[999, 0]};
+      const V = {'выбор':[{def:3, camp:1, inj:Object.assign(injNew(), {shin:true, ribs:true, eye:true})}, '.btn.camp'], 'защита':[{def:3, dk:1}, '[data-go="career-fight"]'], 'реванш':[{belt:0, def:0, dk:1, did:'rest'}, '[data-go="career-fight"]']};
+      for(let tf = 0; tf < 30; tf++) for(const n in V){ careerSave(Object.assign(careerNew(), {stage:5, hp:60, wins:7, losses:2, seen:31, kits:5, kit:5, tf, best:3}, V[n][0])); careerQuit(); phase = 'career'; render(); const P = document.getElementById('panel').getBoundingClientRect(); document.querySelectorAll(V[n][1]).forEach(e => { const m = P.bottom - e.getBoundingClientRect().bottom; if(m < o[n][0]) o[n] = [Math.round(m), tf]; }); } return o; }); await p.close(); return q; })();
+  say(Object.values(tall).every(v => v[0] >= T.tall), 'шрифт выше обычного: до края ' + Object.keys(tall).map(k => k + ' ' + tall[k][0]).join(', ') + ' (порог ' + T.tall + ')');
   for(const k in U) if(!U[k]) say(false, k); say(Object.keys(U).every(k => U[k]), 'через интерфейс проверено: ' + Object.keys(U).length); say(!errs.length, 'ошибок нет ' + errs.slice(0, 2).join(' '));
   await b.close(); console.log(bad ? '✖ защита пояса: провалов ' + bad : '✔ защита пояса: привычки новые, слабые места настоящие, счёт и рекорд держатся'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('✖ ' + e); process.exit(1); });
