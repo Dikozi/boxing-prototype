@@ -20,7 +20,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     let camp='';
     if(before.camp){
       if(await p.$('[data-go="career-fight"]')) camps.push('бой доступен до выбора');
-      const order=[['heal'],['train','hook'],['study'],['train','uppercut']][fight%4];
+      const order=[['heal'],['train','hook'],['study'],['train','uppercut']][did.length%4];      // по номеру выбора, а не боя: победы через четыре боя давали одно и то же занятие
       for(const c of order){ let q=await p.$('[data-go="camp-'+c+'"]:not([disabled])'); if(!q) q=await p.$('[data-go="camp-train"]'); await q.click(); if(await p.$('[data-go="camp-hook"]') && c!=='train') { const h=await p.$('[data-go="camp-hook"]:not([disabled])'); if(h) await h.click(); } }
       const a=await p.evaluate(()=>{ const st=careerLoad(); st.n=injKeys(st.inj).length; return st; }); camp=a.did; did.push(a.did);
       if(a.camp) camps.push('выбор не записался');

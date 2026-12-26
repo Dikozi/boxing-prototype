@@ -42,7 +42,7 @@ const FILE = process.argv[2] || 'file://' + require('path').resolve(__dirname, '
     for(const lvl in mix){
       const m=mix[lvl], tot=Object.values(m).reduce((a,c)=>a+c,0);
       const top=Object.keys(m).sort((a,c)=>m[c]-m[a]);
-      const стоечные = legal(1);
+      game='klinch'; newFight(); const стоечные = legal(1);      // список ходов свежего бойца: у выдохшегося в последнем бою двух не хватало
       rep[lvl]={разных: стоечные.filter(id=>m[id]).length, доступно:доступно, всего_ключей: top.length,
                 самое_частое:top[0], доля_самого_частого:+(100*m[top[0]]/tot).toFixed(1),
                 не_выбрал: legal(1).filter(id=>!m[id]),
