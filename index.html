@@ -1879,7 +1879,12 @@ var CONTACT = {
 };
 /* plan — ещё до удара: перчатки туда только едут, поэтому берётся место, где
    блок их поставит, иначе шаг рассчитан на поднятые в стойке руки и короток. */
+var GHIT = {gpunch:1, gbody:1, elbow:1, pound:1, bpunch:1};      // удары сверху: кулак встаёт на поверхность со стороны бьющего
 function contactPoint(i, id, lvl, guard, plan){
+  if(GHIT[id]){
+    var gj = poseOf(B[1 - i]), gn = B[i].J.neck, gt = lvl === 'body' ? {x:(gj.hip.x + gj.neck.x) / 2, y:(gj.hip.y + gj.neck.y) / 2} : gj.head, gd = Math.hypot(gt.x - gn.x, gt.y - gn.y) || 1;
+    return {x:gt.x - (gt.x - gn.x) / gd * 9.3, y:gt.y - (gt.y - gn.y) / gd * 9.3, z:(gt.z || 0) * .5};
+  }
   var a = B[i], o = B[1 - i], C = CONTACT[id], J = poseOf(o), f = a.face, n = C.n, d = C.d + girth(1 - i, true), cx0, cy0, cz0 = 0;
   if(guard === 'clash'){                          // голень в голень: ноги встречаются посередине крест-накрест
     return {x:(POS[0] + POS[1]) / 2 + 7 * f, y:lvl === 'body' ? 55 : 36, z:-1.6 * f};
@@ -1896,8 +1901,8 @@ function contactPoint(i, id, lvl, guard, plan){
 /* Какой удар сейчас идёт и во что он приходит; null — контакта не будет. */
 function contactOf(i, rec){
   var c = rec.choices[i], o = rec.out[i], q = rec.choices[1 - i];
-  if(!c || !o || o.type !== 'atk' || !CONTACT[c.id]) return null;
-  if(game === 'mma' && c.id !== 'cpunch' && RP.pos !== 'stand') return null;
+  if(!c || !o || o.type !== 'atk' || !CONTACT[c.id] && !GHIT[c.id]) return null;
+  if(game === 'mma' && c.id !== 'cpunch' && RP.pos !== 'stand') return GHIT[c.id] && o.dmg > 0 && RP.top === i ? {id:c.id, lvl:c.id === 'gbody' ? 'body' : 'head', guard:null, leg:false, k:1} : null;
   var lvl = c.lvl || 'head', shut = o.clash ? 'clash' : !o.blind && q && shutBy(c, q);
   if(!(o.dmg > 0) && !shut) return null;
   return {id:c.id, lvl:lvl, guard:shut, leg:!!CONTACT[c.id].leg, k:CONTACT[c.id].leg ? 1 : leadOf(c.id)};
@@ -1907,7 +1912,7 @@ function contactPass(){
   for(i = 0; i < 2; i++){
     if(B[i].fix){ B[i].fix = null; B[i].solve(); }           // поза этого кадра — без прошлой поправки
     if(!seq || B[i].rd || B[i].down || B[i].win || !(q = contactOf(i, recOf(i)))){ B[i].fix0 = null; continue; }
-    var t = seq.t - impAt(i), rl = recOf(i) !== seqV() ? [16, 84] : CONTACT[q.id][q.lvl === 'body' ? 'brel' : 'rel'] || [60, 250], w = t < 0 ? sstep(-190, -14, t) : 1 - sstep(rl[0], rl[1], t);
+    var t = seq.t - impAt(i), rl = recOf(i) !== seqV() ? [16, 84]   : (CONTACT[q.id] || {})[q.lvl === 'body' ? 'brel' : 'rel'] || (GHIT[q.id] ? [25, 150] : [60, 250]), w = t < 0 ? sstep(-190, -14, t) : 1 - sstep(rl[0], rl[1], t);
     if(t < 0) B[i].fix0 = null;
     if(w <= 0) continue;
     B[i].fix = {k:q.k, leg:q.leg, w:w, q:q}; any = true;
@@ -1939,6 +1944,14 @@ function contactPass(){
 function keepOut(ms){
   for(var i = 0; i < 2; i++){
     var b = B[i], q = !seq || b.rd || b.down || b.win || (game === 'mma' && RP.pos !== 'stand') ? null : recOf(i).choices[i], C = q && CONTACT[q.id], need = 0;
+    var gq = seq && !b.rd && !b.down && !b.win && game === 'mma' && onGround() && RP.top === i ? recOf(i).choices[i] : null;
+    if(gq && GHIT[gq.id] && gq.id !== 'gbody'){                 // сверху кулак выходит из головы тем же путём, каким пришёл
+      var ge = b.J.arms[1].hand, gh = poseOf(B[1 - i]).head, gx = ge.x - gh.x, gy = ge.y - gh.y, gl = Math.hypot(gx, gy) || 1;
+      need = Math.max(0, 9.1 - gl) * sstep(6, 75, Math.abs(seq.t - impAt(i)));
+      b.off3 = (b.off3 || 0) + (need - (b.off3 || 0)) * (1 - Math.exp(-ms / (need > (b.off3 || 0) ? 11 : 50)));
+      if(b.off3 > .05){ b.fix = {k:1, leg:false, w:1, x:ge.x + gx / gl * b.off3, y:Math.min(FLOOR - 4, ge.y + gy / gl * b.off3), z:ge.z || 0, soft:1}; b.solve(b.so[0], b.so[1], 9); }
+      continue;
+    }
     if(!C){ b.off3 = 0; continue; }
     var k = C.leg ? 1 : leadOf(q.id), e = C.leg ? b.J.legs[1].foot : b.J.arms[k].hand, J = poseOf(B[1 - i]), z = e.z || 0, f = b.face, t = seq.t - impAt(i);
     [[J.head.x, J.head.y + .6, C.d + girth(1 - i, true)], [J.hip.x + (J.neck.x - J.hip.x) * .72, J.hip.y + (J.neck.y - J.hip.y) * .72, C.bd - .8 + girth(1 - i, false)],
@@ -2628,6 +2641,15 @@ function driveMMA(i, t, rec){
        направления на цель, а не по направлению взгляда: в партере рука уже
        стоит позади шеи, и отвод «назад по f» уводил бы её вперёд. */
     var tdx = tgt.x - n.x, tdy = tgt.y - n.y, td = Math.hypot(tdx, tdy) || 1;
+    if(onGround() && RP.top === i && o && o.dmg > 0){
+      /* Сверху рука короче, чем расстояние до лежащего: «град ударов» бил воздух
+         на тринадцать единиц выше головы. Недостающее добирает корпус — ложится
+         в удар ровно настолько, — а кулак встаёт на поверхность, не внутрь. */
+      tgt = {x:tgt.x - tdx / td * 9, y:tgt.y - tdy / td * 9};
+      var hp = b.J.hip, L0 = b.lean.t, dl = 0, far = function(a){ return Math.hypot(hp.x + TORSO * Math.sin(a) * f - tgt.x, hp.y - TORSO * Math.cos(a) - tgt.y); };
+      while(dl < 1.1 && far(L0 + dl) > REACH * .86) dl += .03;
+      b.lean.set(L0 + dl * sstep(0, .55, sw), 330, 31);       // корпус идёт раньше руки: пружина отстаёт на сотню миллисекунд
+    }
     var pBack = {x:n.x - tdx / td * wf, y:n.y - tdy / td * wf * .5 + (onGround() ? 3 : -3)};
     if(sw <= 0){
       handTo(b, 1, pBack.x, pBack.y, 240, 26);
@@ -5790,12 +5812,18 @@ function g3Model(mma, LK){
 }
 
 /* --- шейдеры ------------------------------------------------------------- */
+/* Облёт (повтор решающего удара): поворот вокруг точки касания и настоящая
+   перспектива. Глубина делится как положено, поэтому порядок частей верен.
+   orb = косинус, синус, 1/расстояние до камеры, включён; piv — точка касания. */
+var G3_ORB = 'orb.w > 0. ? orbit(P) : ', G3_ORF =
+'vec4 orbit(vec3 P){ vec3 d = P - piv.xyz; float X = d.x*orb.x - d.z*orb.y, Z = d.x*orb.y + d.z*orb.x, w = max(.05, 1. - Z*orb.z);\n' +
+'  return vec4((pr.x*piv.x + pr.y)*w + pr.x*X, (pr.z*piv.y + pr.w)*w + pr.z*(d.y - Z*el), -Z*.011, w); }\n';
 var G3_VS = '#version 300 es\n' +
 'in vec4 aP; in vec3 aN; in vec4 aB; in vec2 aQ;\n' +
-'uniform vec4 B[48]; uniform vec4 pr; uniform float el; uniform int mode; uniform vec4 LP[3];\n' +
+'uniform vec4 B[48]; uniform vec4 pr; uniform float el; uniform int mode; uniform vec4 LP[3]; uniform vec4 orb, piv;\n' +
 'uniform vec4 dent; uniform vec3 dentV; uniform vec4 mim; uniform vec4 sw[3];\n' +
 'out float vC; out vec3 vP, vN, vL; out vec2 vQ; flat out int vM; flat out int vA;\n' +
-'vec3 tf(int b, vec4 p){ return vec3(dot(B[b*3],p), dot(B[b*3+1],p), dot(B[b*3+2],p)); }\n' +
+'vec3 tf(int b, vec4 p){ return vec3(dot(B[b*3],p), dot(B[b*3+1],p), dot(B[b*3+2],p)); }\n' + G3_ORF +
 'void main(){\n' +
 '  int a = int(aB.x), c = int(aB.y); vec3 p = aP.xyz, n = aN;\n' +
 '  vL = p; vM = int(aB.w); vA = a; vQ = aQ;\n' +
@@ -5812,7 +5840,7 @@ var G3_VS = '#version 300 es\n' +
 '  if(dent.w != 0.){ vec3 d = P - dent.xyz; P += dentV*dent.w*exp(-dot(d,d)*.055); }\n' +   // тело подаётся под ударом
 '  vP = P; vN = N; vC = length(aN);\n' +
 '  if(mode == 1) gl_Position = vec4(dot(LP[0],vec4(P,1.)), dot(LP[1],vec4(P,1.)), dot(LP[2],vec4(P,1.)), 1.);\n' +
-'  else gl_Position = vec4(pr.x*P.x + pr.y, pr.z*(P.y - P.z*el) + pr.w, -P.z*.011, 1.); }';
+'  else gl_Position = ' + G3_ORB + 'vec4(pr.x*P.x + pr.y, pr.z*(P.y - P.z*el) + pr.w, -P.z*.011, 1.); }';
 
 var G3_SH =                                        // общая часть: карта теней
 'uniform highp sampler2DShadow smap; uniform vec4 LP[3];\n' +
@@ -5827,7 +5855,7 @@ var G3_SH =                                        // общая часть: к�
    против 44 с одним цветом). DMG — следы боя: у целого бойца их нет вовсе. */
 var G3_FS = 'precision highp float; precision highp int;\n' +
 'in float vC; in vec3 vP, vN, vL; in vec2 vQ; flat in int vM; flat in int vA; out vec4 o;\n' +
-'uniform vec3 pal[13]; uniform vec4 dm; uniform vec4 st; uniform vec4 lid; uniform vec4 fl; uniform vec3 eyeC; uniform float useSh; uniform vec4 tt; uniform vec3 lk, la;\n' + G3_SH +
+'uniform vec3 pal[13]; uniform vec4 dm; uniform vec4 st; uniform vec4 lid; uniform vec4 fl; uniform vec3 eyeC; uniform float useSh; uniform vec4 tt; uniform vec3 lk, la, vd;\n' + G3_SH +
 'float seg(vec3 p, vec3 a, vec3 b){ vec3 d = b - a; return length(p - a - d*clamp(dot(p - a, d)/dot(d,d), 0., 1.)); }\n' +
 /* Татуировки живут на теле: p — место на кости (y вдоль, x вперёд, z вбок),
    tt.x — рисунок. Спина и ближняя рука видны чаще всего — рисунки там. */
@@ -5843,7 +5871,7 @@ var G3_FS = 'precision highp float; precision highp int;\n' +
 'void main(){\n' +
 '  vec3 Nf = normalize(cross(dFdx(vP), dFdy(vP))), Ns = normalize(vN);\n' +
 '  if(dot(Ns, Nf) < 0.) Ns = -Ns;\n' +
-'  vec3 col = pal[vM]; float ks = .12, gl = 18., wr = .06, sss = 0., flat_ = .38, em = 0.; vec3 V = normalize(vec3(0., .12, 1.));\n' +
+'  vec3 col = pal[vM]; float ks = .12, gl = 18., wr = .06, sss = 0., flat_ = .38, em = 0.; vec3 V = vd;\n' +
 '  float wet = st.x;\n' +
 '#if KIND < 2\n  {\n' +                                                   // ===== кожа
 '    float mo = n3(vL*1.6 + float(vA)*7.); col *= .66*(.88 + .24*mo); sss = 1.; wr = .20;\n' +
@@ -5942,8 +5970,8 @@ var G3_FS = 'precision highp float; precision highp int;\n' +
 /* Настил ловит тень той же картой: силуэт настоящий, а край размывается с
    удалением от ног. Плоскость не больше самой тени: за её краем каждый
    пиксель всё равно брал шесть выборок. Под стопами — контактное пятно, без него боец «парит». */
-var G3_FLV = '#version 300 es\nin vec2 q; uniform vec4 pr; uniform float el, mx; out vec3 vP;\n' +
-'void main(){ vP = vec3(mx - 6. + q.x*76., 0., q.y*43. - 27.); gl_Position = vec4(pr.x*vP.x + pr.y, pr.z*(vP.y - vP.z*el) + pr.w, .97, 1.); }';
+var G3_FLV = '#version 300 es\nin vec2 q; uniform vec4 pr, orb, piv; uniform float el, mx; out vec3 vP;\n' + G3_ORF +
+'void main(){ vP = vec3(mx - 6. + q.x*76., 0., q.y*43. - 27.); vec3 P = vP; gl_Position = ' + G3_ORB + 'vec4(pr.x*vP.x + pr.y, pr.z*(vP.y - vP.z*el) + pr.w, .97, 1.); }';
 var G3_FLF = '#version 300 es\nprecision highp float; in vec3 vP; out vec4 o; uniform vec4 ft[4]; uniform float useSh;\n' + G3_SH +
 'void main(){ float a = 0.;\n' +
 '  if(useSh > .5){ float R = .0016 + .00016*max(0., -vP.z), an = h1(vP*31.)*6.28; for(int i = 0; i < 6; i++){ float f = float(i); float t = an + f*2.4; a += 1. - shAt(vP, vec2(cos(t),sin(t))*R*sqrt(f + .5)); } a *= .102; }\n' +
@@ -5986,12 +6014,12 @@ function g3Init(){
   var c = document.createElement('canvas'), gl = null;
   try { gl = c.getContext('webgl2', {alpha:true, antialias:true, premultipliedAlpha:true}); } catch(e){ gl = null; }
   if(!gl){ g3fail = true; return false; }
-  var VN = ['B', 'pr', 'el', 'mode', 'LP', 'dent', 'dentV', 'mim', 'sw'];
+  var VN = ['B', 'pr', 'el', 'mode', 'LP', 'dent', 'dentV', 'mim', 'sw', 'orb', 'piv', 'vd'];
   var main = [0, 1, 2, 3].map(function(k){ return [0, 1].map(function(d){              // [вид][есть ли следы боя]
     return d && k > 1 ? null : g3Prog(gl, G3_VS, '#version 300 es\n#define KIND ' + k + (d ? '\n#define DMG' : '') + '\n' + G3_FS,
                                       VN.concat(['pal', 'dm', 'st', 'lid', 'fl', 'eyeC', 'useSh', 'tt', 'lk', 'la', 'smap', 'nz3'])); }); });
   var dep = g3Prog(gl, G3_VS, '#version 300 es\nprecision mediump float; void main(){}', VN);
-  var flo = g3Prog(gl, G3_FLV, G3_FLF, ['pr', 'el', 'mx', 'LP', 'ft', 'useSh', 'smap']);
+  var flo = g3Prog(gl, G3_FLV, G3_FLF, ['pr', 'el', 'mx', 'LP', 'ft', 'useSh', 'smap', 'orb', 'piv']);
   var all = [dep, flo]; main.forEach(function(q){ if(!q[1]) q[1] = q[0]; else all.push(q[1]); all.push(q[0]); });
   if(!all.every(function(P){ return g3Ready(gl, P); })){ g3fail = true; return false; }
   /* Шум — кубик 32³ случайных чисел: одна выборка вместо восьми хешей. Свой
@@ -6071,7 +6099,8 @@ function g3Draw(){
   /* Проекция повторяет двумерную камеру: тот же масштаб, центр, тряска и
      наклон EL — иначе бойцы уехали бы от брызг и надписей. */
   var k = viewSc(), pr = [2 * k / VW, 2 * (shakeX * SC - k * viewCx()) / VW, 2 * k / VH, -2 * (shakeY * SC + k * (FLOOR - viewCy())) / VH];
-  var bn = [], ft = [], mx = 0;
+  var bn = [], ft = [], mx = 0, el = ORB ? ORB.el : EL, ob = ORB ? [ORB.c, ORB.s, 1 / ORB.d, 1] : [1, 0, 0, 0], pv = ORB ? [ORB.x, FLOOR - ORB.y, 0, 0] : [0, 0, 0, 0];
+  var vd = v3nrm(ORB ? [ORB.s, .12, ORB.c] : [0, .12, 1]);
   for(i = 0; i < N; i++){
     var J = G[i].drawJ || poseOf(G[i]), q = g3Bones(J, G[i]); bn.push(q);
     if(i > 1){ G3B.forEach(function(n){ q[n].o[2] += REF_Z; }); continue; }      // судья стоит за бойцами
@@ -6081,7 +6110,7 @@ function g3Draw(){
   for(i = 0; i < 2; i++){                                    // кончик удара — для следа
     var ch = seq && !B[i].rd && recOf(i).choices[i], CT = ch && CONTACT[ch.id];
     if(!CT){ if(B[i].tr3) B[i].tr3.length = 0; continue; }
-    var tp = bn[i][CT.leg ? 'foot1' : 'hand' + leadOf(ch.id)].o; trailAdd(B[i], tp[0], FLOOR - tp[1] + tp[2] * EL);
+    var tp = bn[i][CT.leg ? 'foot1' : 'hand' + leadOf(ch.id)].o; if(ORB){ var op = orbP(tp[0], FLOOR - tp[1], tp[2]); trailAdd(B[i], op.x, op.y); } else trailAdd(B[i], tp[0], FLOOR - tp[1] + tp[2] * EL);
   }
   /* свет: направление, оси и охват карты теней */
   var L = [.2182, .8001, .5588], R = v3nrm(v3crs([0, 0, 1], L)), Up = v3crs(L, R), C = [mx, 30, -6], S = 66;
@@ -6100,7 +6129,7 @@ function g3Draw(){
       }
       for(var a = 0; a < 3; a++){ m[j * 12 + a * 4] = c.x[a] * sx; m[j * 12 + a * 4 + 1] = c.y[a] * sy; m[j * 12 + a * 4 + 2] = c.z[a] * sz; m[j * 12 + a * 4 + 3] = c.o[a]; }
     }
-    gl.uniform4fv(U.B, m); gl.uniform4fv(U.pr, pr); gl.uniform1f(U.el, EL); gl.uniform1i(U.mode, mode); gl.uniform4fv(U.LP, LP);
+    gl.uniform4fv(U.B, m); gl.uniform4fv(U.pr, pr); gl.uniform1f(U.el, el); gl.uniform4fv(U.orb, ob); gl.uniform4fv(U.piv, pv); gl.uniform1i(U.mode, mode); gl.uniform4fv(U.LP, LP);
     var mk = b.marks || marksNew(), A = clamp(mk.head / 62, 0, 1.3), dn = 0;
     if(h3){ dn = h3.a * Math.exp(-h3.t / 75) * Math.cos(h3.t / 38); if(Math.abs(dn) < .01) dn = 0; }
     gl.uniform4f(U.dent, h3 ? h3.x : 0, h3 ? h3.y : 0, h3 ? h3.z : 0, dn);
@@ -6120,7 +6149,7 @@ function g3Draw(){
       gl.uniform3fv(U.eyeC, g3Lin(s.eye || '#3b2a1c', 1.3));
       var fh = B[0].hit3 && (!B[1].hit3 || B[0].hit3.t < B[1].hit3.t) ? B[0].hit3 : B[1].hit3, fw = fh && !RM ? fh.a * 1.3 * Math.exp(-fh.t / 42) : 0;
       gl.uniform4f(U.fl, fh ? fh.x - fh.dx * 3 : 0, fh ? fh.y + 2 : 0, fh ? fh.z + 7 : 0, fw > .02 ? fw : 0);
-      gl.uniform1f(U.useSh, sh ? 1 : 0); 
+      gl.uniform1f(U.useSh, sh ? 1 : 0); gl.uniform3fv(U.vd, vd);
     }
     /* Левый боец — зеркало правого, а оси рук и ног отражаются ещё и по
        сгибу сустава: обход граней у каждой части свой. В карту теней пишутся
@@ -6142,7 +6171,7 @@ function g3Draw(){
     var fu = G3.flo.U, fa = [];
     gl.useProgram(G3.flo.p); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     ft.forEach(function(q){ fa.push(q[0], q[2], 1 - sstep(0, 7, q[1]), 0); });
-    gl.uniform4fv(fu.pr, pr); gl.uniform1f(fu.el, EL); gl.uniform1f(fu.mx, mx); gl.uniform4fv(fu.LP, LP); gl.uniform4fv(fu.ft, fa);
+    gl.uniform4fv(fu.pr, pr); gl.uniform1f(fu.el, el); gl.uniform4fv(fu.orb, ob); gl.uniform4fv(fu.piv, pv); gl.uniform1f(fu.mx, mx); gl.uniform4fv(fu.LP, LP); gl.uniform4fv(fu.ft, fa);
     gl.uniform1f(fu.useSh, sh ? 1 : 0);
     gl.bindVertexArray(G3.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
   }
@@ -6170,7 +6199,8 @@ function drawStage(){
   cx.translate(VW / 2 + shakeX * SC, VH / 2 + shakeY * SC);
   cx.scale(k, k);
   cx.translate(-viewCx(), -viewCy());
-  drawArena();
+  if(ORB && !(r3d && g3Init())){ ORB = null; if(best) best.vol = false; }      // объём отняли на ходу — досматриваем с обычного места
+  if(ORB) drawArenaOrb(); else drawArena();
   if(cams.length) drawCams();
 
   var i;
@@ -6197,6 +6227,7 @@ function drawStage(){
     cx.lineTo(r.x + Math.cos(r.a) * (r.r0 + r.len) * sp, r.y + Math.sin(r.a) * (r.r0 + r.len) * sp);
     cx.stroke();
   }
+  if(ORB){ cx.save(); cx.transform(ORB.c, ORB.s * ORB.el, 0, 1, ORB.x - ORB.c * ORB.x, -ORB.s * ORB.el * ORB.x); }      // брызги живут в плоскости боя и поворачиваются с ней
   for(i = 0; i < parts.length; i++){
     var p = parts[i], pa = 1 - p.life / p.max;
     cx.globalAlpha = pa * pa; cx.fillStyle = p.c;
@@ -6205,6 +6236,7 @@ function drawStage(){
     else cx.arc(p.x, p.y, p.r, 0, 6.284);
     cx.fill();
   }
+  if(ORB) cx.restore();
   if(shocks.length) drawShocks();
   if(conf.length) drawConf();
   cx.globalAlpha = 1;
@@ -6214,7 +6246,7 @@ function drawStage(){
   drawDaze();
   if(dark > .002){ cx.fillStyle = 'rgba(4,6,10,' + dark.toFixed(3) + ')'; cx.fillRect(0, 0, VW, VH); }
   if(flashA > 0){ cx.fillStyle = 'rgba(255,255,255,' + flashA + ')'; cx.fillRect(0, 0, VW, VH); }
-  drawIntro(); drawCount(); drawKoCard();
+  drawIntro(); drawCount(); drawKoCard(); drawBest();
   filmPass();                                        // киношный слой поверх готового кадра
 }
 
@@ -6349,7 +6381,7 @@ function drawLetterbox(){
 
 var DISPF = '"Oswald","Arial Narrow",system-ui,sans-serif';
 function drawCaption(){                              // подпись раунда уходит к моменту удара
-  if(!seq || seq.t > 520) return;
+  if(!seq || seq.t > 520 || best) return;
   var a = seq.t < 170 ? seq.t / 170 : (seq.t > 380 ? (520 - seq.t) / 140 : 1);
   if(a <= 0) return;
   var top = VH * .075 * lb + Math.max(5, VH * .02);
@@ -6591,6 +6623,60 @@ function drawArena(){
   });
   cx.restore();
 }
+/* ОБЛЁТ: камера обходит бойцов по дуге вокруг точки ORB (сцена, y вниз).
+   a > 0 — вправо. Точка мира → точка сцены; w — во сколько раз дальше. */
+var ORB = null;
+function orbSet(a, x, y, d, el){ ORB = {a:a, c:Math.cos(a), s:Math.sin(a), x:x, y:y, d:d || 150, el:el == null ? EL : el}; }
+function orbP(x, y, z){
+  var o = ORB, dx = x - o.x, X = dx * o.c - z * o.s, Z = dx * o.s + z * o.c, w = Math.max(.05, 1 - Z / o.d);
+  return {x:o.x + X / w, y:o.y + (y - o.y + Z * o.el) / w, w:w, Z:Z};
+}
+/* Ринг для облёта: квадрат настила, три каната по сторонам и четыре угла
+   честно проецируются, ближние к камере стороны не рисуются (она внутри). */
+function drawArenaOrb(){
+  var k = viewSc(), halfW = VW / (2 * k), halfH = VH / (2 * k), left = viewCx() - halfW, top = viewCy() - halfH, HT = HALLS[hallId()], HC = hallC[hallId()], i, n;
+  if(!HC) HC = hallC[hallId()] = hallMake(hallId());
+  cx.fillStyle = '#05070d'; cx.fillRect(left - 20, top - 30, halfW * 2 + 40, halfH * 2 + 60);
+  var ce = RM ? 0 : Math.min(1, crowdE), HY0 = 116 - (HT.rows[1] < 20 ? 0 : 14), pan = -ORB.a * ORB.d * .8, m = 1.18;
+  cx.save(); cx.translate(STAGE_W / 2, 60); cx.scale(m, m); cx.translate(-STAGE_W / 2 + pan / m, -60);
+  var hl = (left - STAGE_W / 2 - pan) / m + STAGE_W / 2, hr = hl + halfW * 2 / m;
+  for(n = -1; n < 2; n++) if(HALL.x + (n + 1) * HALL.w > hl && HALL.x + n * HALL.w < hr){      // зал крутится за бойцами: по краям он продолжается зеркалом
+    cx.save(); if(n){ cx.translate(2 * (n < 0 ? HALL.x : HALL.x + HALL.w), 0); cx.scale(-1, 1); }
+    cx.drawImage(HC[0], HALL.x, HALL.y, HALL.w, HALL.h);
+    [1, 2].forEach(function(q){ var up = ce * 4.6 * Math.abs(Math.sin(crowdT * (q === 1 ? .0083 : .0071) + q * 1.9)) + ce * 1.6;
+      cx.drawImage(HC[q], 0, HY0 * HALL.k, HC[q].width, (212 - HY0) * HALL.k, HALL.x, HALL.y + HY0 - up, HALL.w, 212 - HY0); });
+    cx.restore();
+  }
+  cx.restore();
+  var X0 = -34, X1 = STAGE_W + 34, ZR = 118, C = [[X0, -ZR], [X1, -ZR], [X1, ZR], [X0, ZR]], near = ORB.d * .86;
+  var zOf = function(q){ return (q[0] - ORB.x) * ORB.s + q[1] * ORB.c; };
+  var cut = function(a, b){ var za = zOf(a), zb = zOf(b), t = (near - za) / (zb - za); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  var poly = [];
+  for(i = 0; i < 4; i++){ var a = C[i], b = C[(i + 1) % 4], ia = zOf(a) < near, ib = zOf(b) < near; if(ia) poly.push(a); if(ia !== ib) poly.push(cut(a, b)); }
+  var MC = HT.mat || ['#414d62', '#566379', '#465268'], hor = 1e9, P2 = poly.map(function(q){ var r = orbP(q[0], FLOOR, q[1]); hor = Math.min(hor, r.y); return r; });
+  var fg = cx.createLinearGradient(0, hor, 0, Math.max(hor + 1, FLOOR + 22)); fg.addColorStop(0, MC[0]); fg.addColorStop(.5, MC[1]); fg.addColorStop(1, MC[2]);
+  cx.save(); cx.beginPath(); P2.forEach(function(q, j){ if(j) cx.lineTo(q.x, q.y); else cx.moveTo(q.x, q.y); }); cx.closePath(); cx.fillStyle = fg; cx.fill(); cx.clip();
+  var c0 = orbP(STAGE_W / 2, FLOOR, 0), ux = orbP(STAGE_W / 2 + 4, FLOOR, 0), uz = orbP(STAGE_W / 2, FLOOR, 4);
+  cx.transform((ux.x - c0.x) / 4, (ux.y - c0.y) / 4, (uz.x - c0.x) / 4, (uz.y - c0.y) / 4, c0.x, c0.y);
+  var lp = cx.createRadialGradient(0, 0, 4, 0, 0, 98); lp.addColorStop(0, 'rgba(214,222,236,.62)'); lp.addColorStop(.5, 'rgba(180,192,212,.26)'); lp.addColorStop(1, 'rgba(160,175,200,0)');
+  cx.fillStyle = lp; cx.beginPath(); cx.arc(0, 0, 98, 0, 6.284); cx.fill();
+  cx.font = '700 40px Oswald,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillStyle = 'rgba(16,28,56,.42)'; cx.fillText('КЛИНЧ', 0, 34); cx.restore();
+  var ropes = HT.ropes || [['#b3202f', '#ff7a80'], ['#a9b3c4', '#ffffff'], ['#1f4fae', '#7fb0ff']];
+  for(i = 0; i < 4; i++){
+    var p = C[i], q = C[(i + 1) % 4]; if(zOf([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]) > 20) continue;
+    if(zOf(p) > near) p = cut(p, q); if(zOf(q) > near) q = cut(q, p);
+    for(n = 0; n < 3; n++){
+      var y = [37, 52, 67][n], A = orbP(p[0], y, p[1]), E = orbP(q[0], y, q[1]), wa = 1 / A.w, we = 1 / E.w, T = [[2.5, 'rgba(3,5,10,.55)', .7], [2.0, ropes[n][0], 0], [.6, ropes[n][1], -.45]];
+      T.forEach(function(t){ cx.fillStyle = t[1]; cx.beginPath(); cx.moveTo(A.x, A.y + (t[2] - t[0] / 2) * wa); cx.lineTo(E.x, E.y + (t[2] - t[0] / 2) * we); cx.lineTo(E.x, E.y + (t[2] + t[0] / 2) * we); cx.lineTo(A.x, A.y + (t[2] + t[0] / 2) * wa); cx.closePath(); cx.fill(); });
+    }
+  }
+  C.map(function(q, j){ return {q:q, j:j, z:zOf(q)}; }).filter(function(e){ return e.z < near * .7; }).sort(function(a, b){ return a.z - b.z; }).forEach(function(e){
+    var t = orbP(e.q[0], 27, e.q[1]), f = orbP(e.q[0], FLOOR, e.q[1]), s = 1 / t.w, h = f.y - t.y, col = [['#1d57c4', '#7db0ff', '#0b2a66'], ['#a9b3c4', '#ffffff', '#59647a'], ['#c02535', '#ff9298', '#6a0f1a'], ['#a9b3c4', '#ffffff', '#59647a']][e.j];
+    cx.fillStyle = '#26324a'; cx.fillRect(t.x - 2.6 * s, t.y, 5.2 * s, h);
+    var g = cx.createLinearGradient(t.x - 6 * s, 0, t.x + 6 * s, 0); g.addColorStop(0, col[2]); g.addColorStop(.35, col[0]); g.addColorStop(.5, col[1]); g.addColorStop(.62, col[0]); g.addColorStop(1, col[2]);
+    cx.fillStyle = g; cx.fillRect(t.x - 5.6 * s, t.y + h * .06, 11.2 * s, h * .6);
+  });
+}
 function whiten(){ if(!RM) flashA = 0.13; }
 
 /* =========================================================================
@@ -6756,7 +6842,8 @@ function frame(now){
   if(paused) raw = 0;
   crowdStep(raw);
   var ms = raw;
-  if(freeze > 0){ freeze -= raw; ms = 0; }
+  if(best && seq) ms = bestMs(raw);
+  else if(freeze > 0){ freeze -= raw; ms = 0; }
   else if(slowT > 0){ slowT -= raw; ms = raw * 0.34; }
 
   if(seq){
@@ -6844,7 +6931,7 @@ function frame(now){
         if(kw) koFall(z);
       }
     }
-    if(seq.hold && !seq.cnt){
+    if(seq.hold && !seq.cnt && !best){
       if(B.every(function(b){ return !fellIn(seq.rec, b.i) || b.down && !b.koWait && (!b.rd || b.rd.phase === 'blend'); })) cntStart();
     }
     if(seq.cnt) cntStep(raw);
@@ -6852,7 +6939,8 @@ function frame(now){
     if(!seq.winDone && !seq.hold && seq.rec.win && seq.t >= seq.winAt){
       seq.winDone = true; startWin(seq.rec.win);
     }
-    if(seq.t >= seq.end && !seq.hold && !(B[0].rd && B[0].rd.mode === 'stagger') && !(B[1].rd && B[1].rd.mode === 'stagger')){
+    if(best && seq.t >= seq.imp + BEST_END[best.fell ? 1 : 0]) bestStop();
+    else if(seq.t >= seq.end && !seq.hold && !(B[0].rd && B[0].rd.mode === 'stagger') && !(B[1].rd && B[1].rd.mode === 'stagger')){
       if(!seq.gust && gustGo(seq.rec)) seq.gust = true;                  // собрался — это ещё сцена, пока ринг на весь экран
       else if(!(seq.gust && (B[0].gustT > 0 || B[1].gustT > 0))){
         var d = seq.done; seq = null; animating = false; skipEl.classList.add('off'); darkT = 0; seqDark = 0; if(d) d();
@@ -6978,7 +7066,7 @@ function frame(now){
     zoomS.set(mz, mz < 1 ? 120 : 55, mz < 1 ? 21 : 15);
     lb += (0 - lb) * Math.min(1, dtR * 5);
   }
-  cam.step(dtR); camY.step(dtR); zoomS.step(dtR);
+  if(best && seq) bestCam(raw); else { cam.step(dtR); camY.step(dtR); zoomS.step(dtR); }
   if(koCardT > 0) koCardT -= raw;
   if(dazeT > 0) dazeT -= raw;
   for(var ri = rays.length - 1; ri >= 0; ri--){
@@ -7034,7 +7122,7 @@ function filmWatch(raw){
 var hapOn = (function(){ try { return localStorage.getItem('klinch.hap') !== '0'; } catch(e){ return true; } })();
 var HAP = {down:[90, 60, 160], broke:[70, 50, 110, 40, 60], liver:[45, 70, 60], clash:[60, 40, 60], block:[10], miss:[6]};
 function hapHas(){ return typeof navigator.vibrate === 'function' && !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); }
-function buzz(p){ if(!hapOn || phase === 'replay' || !navigator.vibrate) return; try { navigator.vibrate(p); } catch(e){} }
+function buzz(p){ if(!hapOn || best || phase === 'replay' || !navigator.vibrate) return; try { navigator.vibrate(p); } catch(e){} }
 /* Один рисунок на размен: самое сильное из случившегося. */
 function hapOf(rec){
   var own = mode === 'cpu' ? 0 : -1, best = null, top = 0, i;
@@ -7054,6 +7142,7 @@ function clearPops(){
   for(var i = 0; i < n.length; i++) n[i].remove();
 }
 function popAt(sx, sy, text, cls){
+  if(best) return;                                  // показ момента — без цифр поверх
   var el = document.createElement('div');
   var scr = toScreen(sx, sy);
   el.className = 'pop ' + cls; el.textContent = text;
@@ -7070,7 +7159,7 @@ function airPoint(i, rec){
 }
 
 function playRound(rec, done){
-  if(phase !== 'replay' || !replay || replay.idx === 0)
+  if(!best && (phase !== 'replay' || !replay || replay.idx === 0))
     sndBell(.42, true);                             // короткий гонг открывает размен
   crowdLevel(.022);
   clearPops(); parts.length = 0; rays.length = 0; freeze = 0; slowT = 0;
@@ -7375,6 +7464,7 @@ function drawCount(){
   cx.fillStyle = c.n >= 8 ? '#ff5a68' : '#ffe08a'; cx.fillText(c.n, 0, 0); cx.restore();
 }
 function skipSeq(){
+  if(best){ bestStop(); return; }
   if(intro){ introEnd(); return; }                 // представление держит размен — сразу к нему
   if(!seq) return;
   var kr = seq.rec;
@@ -7468,24 +7558,24 @@ function paintHud(withFlash){
 function paintRounds(){
   var el = document.getElementById('rtxt');
   if(phase === 'replay'){ el.innerHTML = 'ПОВТОР БОЯ'; return; }
-  if(phase === 'over'){ el.innerHTML = 'БОЙ ОКОНЧЕН'; return; }
+  if(phase === 'over'){ el.innerHTML = best ? 'ЛУЧШИЙ МОМЕНТ' : 'БОЙ ОКОНЧЕН'; return; }
   var h = '<em>РАУНД ' + round + ' / ' + MAX_ROUNDS + '</em>';
   for(var r = 1; r <= MAX_ROUNDS; r++)
     h += '<span class="' + (r < round ? 'on' : (r === round ? 'now' : '')) + '"></span>';
   el.innerHTML = h;
 }
 function paintRing(){
-  if(phase !== 'replay') for(var i = 0; i < 2; i++){
+  if(phase !== 'replay' && !best) for(var i = 0; i < 2; i++){
     B[i].tired = F[i].st < LOW_ST && !F[i].ko; B[i].winded = F[i].winded && !F[i].ko;
     B[i].rocked = !!F[i].rocked && !F[i].ko; B[i].ctr = !!F[i].ctr;
   }
-  ring.classList.toggle('full', (phase === 'reveal' && revealDone) || phase === 'over');
-  ring.classList.toggle('cinema', phase === 'replay' || (phase === 'reveal' && !revealDone));
+  ring.classList.toggle('full', (phase === 'reveal' && revealDone) || phase === 'over' && !best);
+  ring.classList.toggle('cinema', !!best || phase === 'replay' || (phase === 'reveal' && !revealDone));
   ring.classList.toggle('slim', phase === 'choose');
   document.body.classList.toggle('choosing', phase === 'choose'); document.body.classList.toggle('career', phase === 'career');
   document.body.classList.toggle('counting', !!(seq && seq.cnt && seq.cnt.me));   // полосе и кнопке — столько места, сколько надо
   var lw = document.getElementById('logWrap');
-  lw.classList.toggle('off', phase === 'replay');
+  lw.classList.toggle('off', phase === 'replay' || !!best);
   lw.classList.toggle('rev', phase === 'reveal');
   againEl.classList.toggle('off', !(phase === 'reveal' && revealDone && !animating));
   if(AC && !animating) musicTempo(phase === 'over' ? 0 : fightTense());
@@ -8012,7 +8102,8 @@ function screenOver(){
   }
   return '<h1>' + v.t + '</h1><div class="sub">' + v.s + '</div>' + say + statCard() +
     '<div class="spacer"></div>' +
-    '<button class="btn gold big" data-go="replay">▶ СМОТРЕТЬ ВЕСЬ БОЙ</button>' +
+    (!RM && bestPick() ? '<div class="row"><button class="btn gold" data-go="replay">▶ ВЕСЬ БОЙ</button><button class="btn gold" data-go="best">🎬 МОМЕНТ</button></div>'
+      : '<button class="btn gold big" data-go="replay">▶ СМОТРЕТЬ ВЕСЬ БОЙ</button>') +
     /* Бой карьеры не делится кодом: в коде нет здоровья, с которым игрок
        вышел на ринг, и присланный бой разошёлся бы с настоящим. */
     (careerOn ? '' : '<button class="btn" data-go="share">🔗 ПОДЕЛИТЬСЯ БОЕМ</button>') +
@@ -8513,7 +8604,7 @@ function render(){
   else if(phase === 'level')   h = screenLevel();
   else if(phase === 'confirm') h = screenConfirm();
   else if(phase === 'reveal')  h = screenReveal();
-  else if(phase === 'over')    h = screenOver();
+  else if(phase === 'over')    h = best ? screenBest() : screenOver();
   else if(phase === 'replay')  h = screenReplay();
   P.innerHTML = h; P.scrollTop = 0;
   paintRing(); paintHud(false);
@@ -9142,11 +9233,9 @@ function runRound(rec, done){
    раунд безопасно проигрывать заново сколько угодно раз: F[] это боевое
    состояние не трогает. Устроено как облегчённая версия replayNext() —
    тот же снос бойцов к состоянию «до раунда» и проигрыш той же записи. */
-function rewatchRound(){
-  if(animating || !lastRec) return;
-  var rec = lastRec, i;
-  revealDone = false; render();
-  for(i = 0; i < 2; i++){
+/* Бойцы и полоски — как были перед этим разменом. */
+function sceneBefore(rec){
+  for(var i = 0; i < 2; i++){
     B[i].charge = chargeKind(rec.before.pending[i]);
     B[i].down = false;
     B[i].win = null; B[i].mood = 0; B[i].tapping = 0; B[i].broke = null;
@@ -9156,6 +9245,12 @@ function rewatchRound(){
     disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i]; disp[i].inj = rec.before.inj && rec.before.inj[i];
   }
   if(rec.mma) setRP(rec.before.pos, rec.before.top, rec.before.sub);
+}
+function rewatchRound(){
+  if(animating || !lastRec) return;
+  var rec = lastRec, i;
+  revealDone = false; render();
+  sceneBefore(rec);
   for(i = 0; i < 14; i++){ driveIdle(); settle(1 / 60); }
   ragResetAll();
   paintHud(false);
@@ -9189,16 +9284,7 @@ function replayNext(){
   if(paused){ rpTimer = setTimeout(replayNext, 200); return; }
   if(replay.idx >= bouts.length){ render(); return; }
   var rec = bouts[replay.idx], i;
-  for(i = 0; i < 2; i++){
-    B[i].charge = chargeKind(rec.before.pending[i]);
-    B[i].down = false;
-    B[i].win = null; B[i].mood = 0; B[i].tapping = 0; B[i].broke = null;
-    B[i].tired = rec.before.st[i] < LOW_ST;
-    B[i].winded = !!rec.before.winded[i];
-    B[i].rocked = !!(rec.before.rocked && rec.before.rocked[i]); B[i].ctr = !!(rec.before.ctr && rec.before.ctr[i]); B[i].wind = rec.before.wind && rec.before.wind[i] | 0;
-    disp[i].hp = rec.before.hp[i]; disp[i].st = rec.before.st[i]; disp[i].inj = rec.before.inj && rec.before.inj[i];
-  }
-  if(rec.mma) setRP(rec.before.pos, rec.before.top, rec.before.sub);
+  sceneBefore(rec);
   /* Никакого досаживания в стойку: бойцы продолжают из той позы, в которой их
      застал конец прошлого размена, а пружины driveActor доведут их до новой
      цели сами. Прежние 14 кадров settle() возвращали обоих на исходные метки —
@@ -9210,6 +9296,84 @@ function replayNext(){
     render();
     rpTimer = setTimeout(replayNext, 0);            // встык, без паузы на раздумья
   });
+}
+/* =========================================================================
+   ЛУЧШИЙ МОМЕНТ
+   После победы решающий удар показывается сам: время у касания вязнет, а
+   камера обходит бойцов по дуге и встаёт за плечо бьющему. Играется та же
+   запись раунда, что и в повторе, поэтому на счёт, карьеру и код боя показ
+   не влияет: к его началу всё уже подсчитано. Проиграл боту — сам не
+   начинается, но кнопка на итоговом экране есть.
+   ========================================================================= */
+var best = null, bestGuard = 0;
+var BEST_A = [.24, .98], BEST_D = 150, BEST_MS = 3900, BEST_SLOW = .12, BEST_END = [760, 1450];     // углы облёта, расстояние, сколько идёт дуга, конец (на ногах / падает)
+function bestHit(r, w){ var o = r.out[w]; return o && o.type === 'atk' && o.dmg > 0 ? o.dmg : 0; }
+function bestPick(){
+  var n = bouts.length, L = n ? bouts[n - 1] : null, q = null, top = 0, i;
+  if(!L || !L.win) return null;
+  var w = L.win.i;
+  if(L.broke && L.broke.why && bouts.length) return {n:n - 1, who:L.broke.i};           // сломал ногу о блок: смотрим на его удар
+  if(L.ko[1 - w] && !(L.tap >= 0) && !L.broke && bestHit(L, w)) return {n:n - 1, who:w};
+  for(i = 0; i < n; i++){                                                                // по очкам и сдачей — самый тяжёлый удар победителя
+    var r = bouts[i], d = bestHit(r, w); if(d) d += r.fell && r.fell[1 - w] ? 100 : 0;
+    if(d > top){ top = d; q = {n:i, who:w}; }
+  }
+  return q;
+}
+function bestStart(){
+  var q = RM ? null : bestPick(), i; if(!q) return false;
+  var r = bouts[q.n];
+  clearTimeout(rpTimer); clearTimeout(openT); replay = null; paused = false;
+  best = {n:q.n, who:q.who, t:0, fell:fellIn(r, 1 - q.who) || fellIn(r, q.who), px:null, py:0, vol:r3d && g3Init()};
+  winFx = 0; conf.length = 0; cams.length = 0; intro = null; refOff();
+  sceneBefore(r);
+  for(i = 0; i < 14; i++){ driveIdle(); settle(1 / 60); }
+  ragResetAll(); render();
+  playRound(r, bestStop); seq.winDone = true; seq.end = 1e9;
+  dark = 1; sndWhoosh(.5);
+  return true;
+}
+/* Сколько времени сцены проходит за кадр: замах — как есть, касание — в десять раз медленнее. */
+function bestMs(raw){
+  var t = seq.t - seq.imp, r = t < -450 ? 2.2 : t < -330 ? 1 : t < -120 ? lerp1(1, .22, (t + 330) / 210) : t < -20 ? lerp1(.22, BEST_SLOW, (t + 120) / 100)
+    : t < 60 ? BEST_SLOW : t < 260 ? lerp1(BEST_SLOW, .35, (t - 60) / 200) : lerp1(.35, .8, Math.min(1, (t - 260) / 500));
+  best.t += raw;
+  return raw * r;
+}
+function bestCam(raw){
+  var t = seq.t - seq.imp, v = B[1 - best.who], c = recOf(best.who).choices[best.who], J = v.drawJ || v.J, f = B[best.who].face, leg = CONTACT[c.id] && CONTACT[c.id].leg;
+  var p = c.lvl === 'body' ? bodyPt(v) : headPt(v), e = Math.min(1, best.t / BEST_MS);
+  if(t > 60 && best.fell){ var g = sstep(60, 700, t); p = {x:lerp1(p.x, (J.head.x + J.hip.x) / 2, g), y:lerp1(p.y, (J.head.y + J.hip.y) / 2, g)}; }
+  var aj = B[best.who].drawJ || B[best.who].J;                          // до удара в кадре оба, к касанию камера уходит к цели, в падении — чуть назад
+  p.x = lerp1((aj.hip.x + J.hip.x) / 2, p.x, sstep(-260, -30, t) * (leg ? .62 : .86) * (1 - .3 * sstep(150, 600, t)));
+  if(best.px == null){ best.px = p.x; best.py = p.y; }
+  var k = 1 - Math.exp(-raw / 170); best.px += (p.x - best.px) * k; best.py += (p.y - best.py) * k;
+  ORB = null; if(best.vol) orbSet(-f * lerp1(BEST_A[0], BEST_A[1], e * e * (3 - 2 * e)), best.px, best.py, BEST_D, .13);
+  cam.x = best.px - STAGE_W / 2; camY.x = 54 + (best.py - 45) * (.28 - .1 * sstep(200, 700, t)) - STAGE_H / 2; zoomS.x = 1.12 + (leg ? .26 : .4) * sstep(-330, -40, t) - (leg ? .26 : .4) * sstep(250, 900, t);
+  cam.v = camY.v = zoomS.v = 0; lb += (1.25 - lb) * Math.min(1, raw / 100);
+  /* То, что в обычном размене добавляет силы удару, в вязком времени висит на экране. */
+  freeze = slowT = cineT = koCardT = darkT = seqDark = shake = flashA = dazeT = 0; rays.length = 0; shocks.length = 0; REF.st.on = false;
+}
+function bestStop(){
+  if(!best) return;
+  best = null; ORB = null; bestGuard = performance.now() + 350;       // экран сейчас сменится: запоздалый тап не должен попасть в кнопку
+  replayStop(); dark = 1;
+}
+function drawBest(){
+  if(!best || !seq) return;
+  var c = seq.rec.choices[best.who], o = seq.rec.out[best.who], h = VH * .075 * lb, s = Math.min(26, Math.max(13, h * .62));
+  cx.save(); cx.globalAlpha = Math.min(1, best.t / 400); cx.textBaseline = 'middle'; cx.textAlign = 'left';                // всё в чёрных полосах: кадр чистый
+  cx.font = '700 ' + Math.round(s) + 'px ' + DISPF; cx.fillStyle = '#ffc44d'; cx.fillText('ЛУЧШИЙ МОМЕНТ', 12, h / 2 + 1);
+  cx.textAlign = 'right'; cx.font = '500 ' + Math.round(s * .85) + 'px ' + DISPF; cx.fillStyle = '#aab6cc'; cx.fillText('РАУНД ' + seq.rec.round, VW - 12, h / 2 + 1);
+  if(seq.hit){
+    cx.globalAlpha = sstep(0, 60, seq.t - seq.imp); cx.textAlign = 'center'; cx.font = '700 ' + Math.round(s) + 'px ' + DISPF; cx.fillStyle = best.who ? '#ffa3ab' : '#8dbcff';
+    cx.fillText((ACT[c.id].name + (c.lvl ? c.lvl === 'head' ? ' в голову' : ' в корпус' : '')).toUpperCase() + (o.dmg > 0 ? '   −' + o.dmg : ''), VW / 2, VH - h / 2);
+  }
+  cx.restore();
+}
+function screenBest(){
+  var v = verdict();
+  return '<h1>' + v.t + '</h1><div class="sub">' + v.s + '</div><div class="spacer"></div><button class="btn gold big" data-go="best-skip">К ИТОГАМ</button>';
 }
 function replayStop(){
   clearTimeout(rpTimer); rpTimer = null; clearTimeout(openT); replay = null; paused = false;
@@ -9250,7 +9414,7 @@ try {
 
 P.addEventListener('click', function(ev){
   if(ev.target.closest('[data-rise]')){ if(!ev.detail) cntTap(+ev.target.closest('[data-rise]').dataset.rise); return; }     // касание уже поймал pointerdown
-  var t = ev.target.closest('[data-go],[data-pick],[data-lvl],[data-arch]');
+  var t = performance.now() < bestGuard ? null : ev.target.closest('[data-go],[data-pick],[data-lvl],[data-arch]');
   if(!t) return;
   sndTap();
   if(t.dataset.pick){
@@ -9300,7 +9464,12 @@ P.addEventListener('click', function(ev){
   else if(go === 'done'){ nextChooser(active + 1); }
   else if(go === 'next'){ round++; startRound(); }
   else if(go === 'hap'){ hapOn = !hapOn; try { localStorage.setItem('klinch.hap', hapOn ? '1' : '0'); } catch(e){} buzz(30); render(); }
-  else if(go === 'over'){ careerScore(); phase = 'over'; musicPlay('ko'); render(); sndBell(.85); crowdCheer(1.6); }
+  else if(go === 'over'){
+    careerScore(); phase = 'over'; musicPlay('ko'); sndBell(.85); crowdCheer(1.6);
+    var lw = bouts.length && bouts[bouts.length - 1].win; if(!(lw && (mode !== 'cpu' || lw.i === 0) && bestStart())) render();
+  }
+  else if(go === 'best'){ bestStart(); }
+  else if(go === 'best-skip'){ bestStop(); }
   else if(go === 'restart'){ careerQuit(); replayStop(); newFight(); resetRing(); phase = 'start'; render(); }
   else if(go === 'replay'){ replayStart(); }
   else if(go === 'rpPause'){ paused = !paused; musicPause(paused); render(); }
@@ -9325,7 +9494,7 @@ function resetRing(){
 /* значок заряженного кросса держится над бойцом */
 function syncTags(){
   for(var i = 0; i < 2; i++){
-    var on = B[i].down || intro ? '' : B[i].charge ? 'ch' : B[i].ctr && !(seq && seq.hit && seq.t > seq.imp + 420 && !(seq.rec.ctr && seq.rec.ctr[i])) ? 'ctr' : B[i].wind > 0 && !B[i].win && !seq ? 'wind' : '';
+    var on = B[i].down || intro || best ? '' : B[i].charge ? 'ch' : B[i].ctr && !(seq && seq.hit && seq.t > seq.imp + 420 && !(seq.rec.ctr && seq.rec.ctr[i])) ? 'ctr' : B[i].wind > 0 && !B[i].win && !seq ? 'wind' : '';
     if(TAG[i]._on !== on){ TAG[i]._on = on; TAG[i].style.display = on ? '' : 'none'; TAG[i].className = 'tag' + (on === 'ctr' || on === 'wind' ? ' ' + on : '');
       TAG[i].style.top = on === 'ctr' && seq ? '26px' : '';                       // в размене сверху стоит «РАУНД n»
       if(on) TAG[i].textContent = on === 'ctr' ? '↯ КОНТРАТАКА' : on === 'wind' ? '🔥 ВТОРОЕ ДЫХАНИЕ' : '⚡ ЗАРЯЖЕН ТЯЖЁЛЫЙ'; }
