@@ -648,6 +648,7 @@ function posLabel(i){
 
 /* --- баланс ММА --- */
 var TD_BASE = 0.55, TD_FAIL_ST = 26, TD_DMG = 8;
+var TD_UNDER = .4, TD_UPPER = .75, TD_MISS_ST = 14;      // сколько доходит от удара, под который нырнули; апперкот; цена сорванного прохода
 var TD_ROPE = 0.12;                 // у канатов ногам некуда уйти
 var TD_MIN = 0.15, TD_MAX = 0.80;   // проход в ноги НИКОГДА не бывает гарантированным
 var ESC_FLOOR = 0.15;               // и выход снизу никогда не бывает невозможным
@@ -677,7 +678,7 @@ var CTRL_REST = 6;                  // контроль/блок сверх об
    Частоты сторожит tools/injury.js. */
 var CLASH_MULT = .5;     // голень в голень: до цели доходит половина
 var CLASH_BREAK = .40;   // и в двух случаях из пяти у одного из двоих перелом
-var SHIN_BREAK = .52, SHIN_FRESH = .06;    // нога в блок: ушибленная ломается часто, здоровая — изредка
+var SHIN_BREAK = .52, SHIN_FRESH = .08;    // нога в блок: ушибленная ломается часто, здоровая — изредка
 var SHIN_MUL = .75;      // ушибленная голень: удары ногой слабее
 var HAND_P = .5;         // тяжёлый кулак в блок или в темя — разбитая кисть
 var HAND_MUL = .6;       // этой рукой до конца боя
@@ -730,7 +731,7 @@ function wounds(out){
     if(o.type !== 'atk' || o.blind) continue;
     var shut = shutBy(c, q);
     if(legHit(c.id) && shut){
-      if(alive && !broke && rng() < (J.shin ? (ruleV > 4 ? SHIN_BREAK : .40) : SHIN_FRESH)) broke = {i:i, limb:'leg', k:1, why:'block'};
+      if(alive && !broke && rng() < (J.shin ? (ruleV > 4 ? SHIN_BREAK : .40) : (ruleV > 4 ? SHIN_FRESH : .06))) broke = {i:i, limb:'leg', k:1, why:'block'};
       else if(!J.shin){ J.shin = true; L.push({i:i, k:'shin'}); }
     }
     blows(c, o).forEach(function(h){
@@ -763,7 +764,7 @@ function wounds(out){
    по борьбе, как и kind:'grap'. */
 var MMA_ACT = {
   /* --- стойка --- */
-  shoot:   {id:'shoot',   kind:'grap',   name:'Проход в ноги',   em:'🤼', dmg:TD_DMG, st:24, raw:true, hint:'перевести в партер'},
+  shoot:   {id:'shoot',   kind:'grap',   name:'Проход в ноги',   em:'🤼', dmg:TD_DMG, st:24, raw:true, hint:'в партер, ныряет под удар'},
   clinchIn:{id:'clinchIn',kind:'grap',   name:'Войти в клинч',   em:'🫱', dmg:0,  st:12, hint:'сократить дистанцию'},
   sprawl:  {id:'sprawl',  kind:'defense',name:'Спраул',          em:'🛑', dmg:0,  st:16, hint:'глушит проход в ноги'},
   /* --- клинч --- */
@@ -1341,6 +1342,7 @@ function tryGrap(i, out){
     else if(d === 'step')                    ch *= 0.45;
     else if(d === 'block' || d === 'bblock') ch *= 0.90;
     else if(d === 'slip')                    ch *= 1.15;
+    else if(ruleV > 4 && d === 'uppercut')   ch *= TD_UPPER;      // апперкот встречает того, кто нырнул в ноги
     else if(dk === 'attack')                 ch *= 1.25;
     ch = ch <= 0 ? 0 : clamp(ch, TD_MIN, TD_MAX);
     o.chance = ch; o.ok = ch > 0 && rng() < ch;
@@ -1497,6 +1499,9 @@ function resolveRoundMMA(){
     if(moved){ out[w] = {type:'grap', dmg:0, id:choices[w].id, ok:false, note:'не успел — соперник опередил'}; continue; }
     var go = tryGrap(w, out[w]);
     out[w] = go;
+    if(ruleV > 4 && go.ok && choices[w].id === 'shoot' && out[1-w].type === 'atk' && out[1-w].dmg > 0){      // прошёл под удар: тот достал вскользь
+      cutHits(out[1-w], choices[1-w].id === 'uppercut' ? 1 : TD_UNDER); out[1-w].under = true;
+    }
     if(go.turned) turnedNow[w] = true;
     if(go.ok) moved = true;
   }
@@ -1551,7 +1556,7 @@ function resolveRoundMMA(){
     }
     if(out[i].type === 'atk' && out[i].dmg === 0 && choices[i].id === 'kick') spend[i] += KICK_WHIFF;
     if(out[i].type === 'atk' && out[i].dmg === 0 && choices[i].id === 'uppercut') spend[i] += UPPER_WHIFF;
-    if(out[i].type === 'grap' && choices[i].id === 'shoot' && !out[i].ok) spend[i] += TD_FAIL_ST;
+    if(out[i].type === 'grap' && choices[i].id === 'shoot' && !out[i].ok) spend[i] += ruleV > 4 ? TD_MISS_ST : TD_FAIL_ST;
     if(ruleV > 4 && out[i].type === 'atk' && out[i].dmg === 0 && choices[1-i].id === 'step') spend[i] += MISS_ST;
   }
   var bonus = [0, 0];
@@ -7677,7 +7682,7 @@ function pushLog(rec){
     else if(o.type === 'windup') tag = o.spoiled ? 'замах сорван' : '⚡ замах — сработает в раунде ' + (rec.round + 1);
     else if(o.dmg === 0)         tag = 'мимо (' + o.why + ')';
     else                         tag = '−' + o.dmg + (o.hits && o.hits.length > 1 ? ' (' + o.hits[0].dmg + ' и ' + o.hits[1].dmg + (o.cut ? ', второй сбит' : '') + ')' : '') + (o.stHit ? ' и −' + o.stHit + ' вын.' : '') +
-                                       (o.liver ? ' 🫁 ПЕЧЕНЬ' : '') +
+                                       (o.liver ? ' 🫁 ПЕЧЕНЬ' : '') + (o.under ? (rec.choices[i].id === 'uppercut' ? ' навстречу проходу' : ' вскользь: под удар прошли в ноги') : '') +
                                        ' (' + o.why + ')' + (o.tired ? ' [выдохся]' : '');
     txt += '<div class="l"><b class="' + F[i].cls + '">' + F[i].ico + ' ' + F[i].name + '</b>: ' +
            label(rec.choices[i]) + ' → ' + tag + '</div>';
@@ -7726,6 +7731,7 @@ function screenStart(){
       '🌀 <span class="k">Нырок</span> — уводит голову из-под мгновенных ударов, кроме апперкота: он идёт снизу навстречу и бьёт в полтора раза больнее. Корпус опускается под удары: нога в корпус по нырнувшему бьёт с надбавкой.<br>' +
       '👣 <span class="k">Шаг назад</span> — уводит от любого мгновенного удара и хорошо снимает усталость, но не спасает от объявленного кросса.</div>' +
       '<div><b>Контратака</b><br>↯ Угадал защиту — принял удар на верный блок или ушёл нырком, — и в следующем раунде твой удар в полтора раза сильнее и сбивает ответный. Шаг назад даёт контратаку только против связки. Замах её тратит.</div>' +
+      '<div><b>Канаты</b><br>🪢 Отступил или пропустил тяжёлое — бой смещается к твоим канатам. Там шага назад нет, а удары по тебе больнее на 15 %. Удачный блок или нырок выводит обратно в центр. Кто промахнулся по отступившему, сбивает себе дыхание.</div>' +
       '<div><b>Выносливость</b><br>Тратится на атаки, возвращается от пассивных действий и от ударов по корпусу соперника. Ниже <span class="k">' + LOW_ST +
       '</span> — твоя атака бьёт на треть слабее.</div>' +
       '<div><b>Травмы</b><br>Остаются до конца боя, значки видны у полосок.<br>' +
@@ -7744,7 +7750,7 @@ function screenStart(){
       '🫱 <span class="k">Клинч</span> — короткие, колено, бросок, рамка, разрыв.<br>' +
       '🤼 <span class="k">Гард</span> — сверху бьёшь и проходишь, снизу выходишь, встаёшь или ловишь треугольник.<br>' +
       '↔️ <span class="k">Сайд-контроль</span> → <span class="k">маунт</span> → <span class="k">спина</span> — чем выше позиция, тем больнее сверху и тяжелее снизу.</div>' +
-      '<div><b>Перевод в партер</b><br>Проход в ноги удаётся тем вернее, чем выше борьба. Но <span class="k">спраул</span> глушит его всегда и у любого бойца — за это ловишь встречный удар. Шаг назад срезает проход вдвое, а удар в момент прохода наоборот его облегчает. Гарантированного перевода не бывает.</div>' +
+      '<div><b>Перевод в партер</b><br>Проход в ноги удаётся тем вернее, чем выше борьба. Но <span class="k">спраул</span> глушит его всегда и у любого бойца — за это ловишь встречный удар. Шаг назад срезает проход вдвое, а удар в момент прохода наоборот его облегчает: ты ныряешь под него, и он задевает вскользь. Только апперкот ловит проход и бьёт в полную силу. У канатов перевести легче. Гарантированного перевода не бывает.</div>' +
       '<div><b>Контратака</b><br>↯ В стойке действует как в боксе: принял удар на верный блок, ушёл нырком или погасил проход спраулом — твой следующий удар в полтора раза сильнее и сбивает ответный.</div>' +
       '<div><b>Повтор</b><br>Соперник помнит твои последние ходы и третий раз подряд одно и то же уже ждёт. Меняй удары, проходы и клинч.</div>' +
       '<div><b>Приёмы</b><br>Болевой или удушение берётся, затягивается и на третьей ступени — сдача. Под приёмом остаётся два выхода: <span class="k">терпеть</span> (стоит здоровья, но держит сустав) и <span class="k">вырваться</span> (дорого по выносливости). Шанс вырваться никогда не падает ниже 15%, как бы туго ни было.</div>' +
@@ -9158,18 +9164,26 @@ var MMA_W = {
 /* Расчёт в ММА. Второй копии правил нет: бот проигрывает раунд настоящим
    resolveRoundMMA на копиях бойцов со СВОИМ кубиком — ни хода игрока, ни
    будущего броска он не знает. Чего стоит итог, говорит mmaWorth. */
-var MMA_POS = {stand:0, clinch:2, guard:7, side:12, mount:18, back:22};
+/* Цены позиций — в единицах здоровья, снятые с боёв: одинаковые боты начинали из
+   каждой, и победы переведены в здоровье (15 единиц — 9 %). Гард сверху даёт 68 %
+   побед, бок 85, маунт 87, спина 93. Раньше стояло 7/12/18/22, и трудный почти не боролся. */
+var MMA_POS = {stand:0, clinch:3, guard:24, side:41, mount:48, back:58}, MMA_SUB = [0, 19, 32, 60];
+/* Школа бойца: во сколько раз сильнее он ценит верх в партере и взятый приём, и
+   сколько готов переплатить, чтобы бой ушёл в борьбу (в единицах здоровья). */
+var MMA_PLAN = {striker:{pos:.6, sub:.6, td:-3}, wrestler:{pos:1.8, sub:1, td:18}, grap:{pos:1.4, sub:2.6, td:14}, allrnd:{pos:1.15, sub:1.15, td:4}, tank:{pos:1.2, sub:1, td:4}};
+function planOf(i){ return MMA_PLAN[statOf(i).id] || MMA_PLAN.allrnd; }
 var MMA_TEMP = 14, MMA_READ_T = 5, MMA_REPEAT = 6;     // привередливость обычная и когда ход раскушен
 var MMA_MIX = .65;                                     // такую долю ходов средний делает на глаз, а не считает
 var RG_W = 4;                                          // во что бот ценит шаг к канатам
 function mmaWorth(){
   var g = GR, a = F[1], b = F[0], v = a.hp * 1.1 - b.hp + (a.st - b.st) * .16;
-  if(g.top >= 0) v += (g.top === 1 ? 1 : -1) * (MMA_POS[g.pos] + g.ctrl);
-  if(g.sub) v += (g.sub.by === 1 ? 1 : -1) * 9 * g.sub.tight;
+  var L = planOf(1);
+  if(g.top >= 0) v += (g.top === 1 ? L.pos : -1) * (MMA_POS[g.pos] + g.ctrl * 2);
+  if(g.sub) v += (g.sub.by === 1 ? L.sub : -1) * MMA_SUB[g.sub.tight];
   v += (b.rocked ? 7 : 0) - (a.rocked ? 7 : 0) + (b.winded ? 5 : 0) - (a.winded ? 5 : 0);
-  var cw = botRead() ? 20 : 12; v += (a.ctr ? cw : 0) - (b.ctr ? cw : 0);
+  var cw = botRead() ? 28 : 20; v += (a.ctr ? cw : 0) - (b.ctr ? cw : 0);
   if(b.ko) v += 60; if(a.ko) v -= 60;
-  if(g.pos === 'stand') v -= RG * RG_W;
+  if(g.pos === 'stand') v -= RG * 9;
   return v;
 }
 function botCalcMMA(){
@@ -9196,6 +9210,7 @@ function botCalcMMA(){
           v += dist[j].p * sum / n;
         }
         if(hardLast === id && id !== 'cinch' && id !== 'escape') v -= MMA_REPEAT;
+        if(id === 'shoot' || id === 'throw' || id === 'clinchIn') v += planOf(1).td * (id === 'clinchIn' ? .5 : 1) * (F[1].st < LOW_ST ? .3 : 1);
         cands.push({c:c, v:v});
       }
     }
