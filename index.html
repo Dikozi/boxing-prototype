@@ -7677,7 +7677,7 @@ function vsKnown(){ return careerDef ? careerDef.seen : careerLoad().seen >> car
 function careerTrain(st){ return CAMP_HIT.filter(function(k){ return st.tr[k]; }).map(function(k){ return ACT[k].em + ' ' + ACT[k].name + ' +' + Math.round(st.tr[k] * TR_STEP * 100) + '%'; }).join(' · '); }
 function careerDid(st){
   if(!st.did) return '';
-  return st.did === 'heal' ? 'Ты подлечился: здоровье ' + st.hp + ', травм нет.' : st.did === 'study' ? 'Ты изучил соперника: слабое место открыто.' : st.did === 'rest' ? 'После поражения ты отлежался: здоровье полное, травмы прошли, слабое место соперника открыто.'
+  return st.did === 'heal' ? 'Ты подлечился: здоровье ' + st.hp + ', травм нет.' : st.did === 'study' ? 'Ты изучил соперника: слабое место открыто.' : st.did === 'rest' ? 'Ты отлежался: здоровье полное, травм нет.'
        : ACT[st.did] ? 'Ты поставил удар: ' + ACT[st.did].name.toLowerCase() + ' теперь +' + Math.round((st.tr[st.did]|0) * TR_STEP * 100) + '% урона.' : '';
 }
 function screenCamp(st){
