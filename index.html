@@ -55,7 +55,8 @@ body{
 @media (max-width:899px) and (max-height:600px){ body.choosing .act:not(.wide){min-height:45px;padding:3px 6px} body.choosing #panel{gap:5px;padding:6px 11px} body.choosing .hdr{display:none} body.choosing .card{padding:6px 10px} body.choosing h2{font-size:18px} }
 @media (max-width:899px) and (max-height:699px){ body.choosing #ring.slim{height:0;flex:0 0 auto} body.choosing #panel{flex:1 1 auto} }
 /* Карьера — не бой: журнал и полоски пусты, а на низком экране лишний и ринг. */
-@media (max-width:899px){ body.career #logWrap{display:none} body.career #panel{gap:8px} body.career #panel .card{margin:0} body.career #panel>*{flex:0 0 auto} body.career .btn.camp{margin:0} body.career .btn.big{padding:15px 12px} body.career .card.title{padding:7px 14px;gap:3px} body.career .defs b{font-size:34px} body.career .defs span{line-height:1.25} }
+@media (max-width:899px){ body.over #logWrap{display:none}      /* место нужнее разбору, а весь бой можно пересмотреть */
+  body.career #logWrap{display:none} body.career #panel{gap:8px} body.career #panel .card{margin:0} body.career #panel>*{flex:0 0 auto} body.career .btn.camp{margin:0} body.career .btn.big{padding:15px 12px} body.career .card.title{padding:7px 14px;gap:3px} body.career .defs b{font-size:34px} body.career .defs span{line-height:1.25} }
 .defs{display:flex;align-items:center;gap:12px}.defs b{font:700 44px/1 var(--disp);color:var(--gold)}.defs span{font-size:15px;line-height:1.35}.defs i{font-style:normal;color:var(--dim);font-size:13px}.defs .r{margin-left:auto;text-align:right}
 @media (max-width:899px) and (max-height:760px){ body.career #ring.slim{height:0;flex:0 0 auto} }
 @media (max-width:899px) and (max-height:480px){ body.choosing .grid{grid-template-columns:repeat(4,1fr)} }
@@ -189,6 +190,9 @@ button{font-family:inherit;color:inherit;cursor:pointer;touch-action:manipulatio
 .lvl{display:flex;gap:6px;align-items:center;margin:-6px 0 4px}
 .lvl span{flex:0 0 auto;font-size:11px;font-weight:700;color:var(--dim);letter-spacing:.12em;text-transform:uppercase;padding:0 4px}
 .btn.lv{flex:1 1 0;width:auto;padding:9px 4px;font-size:13px;border-radius:11px}
+.rv .q{display:flex;gap:9px;padding:4px 0;font-size:13.5px;line-height:1.36}
+.rv .q i{flex:0 0 20px;text-align:center;font-style:normal}
+.rv .q span{flex:1;min-width:0}
 .lvl.tabs{margin:0 0 4px}
 .btn.lv.on{border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .row{display:flex;gap:8px}
@@ -7658,7 +7662,7 @@ function paintRing(){
   ring.classList.toggle('full', (phase === 'reveal' && revealDone) || phase === 'over' && !best);
   ring.classList.toggle('cinema', !!best || phase === 'replay' || (phase === 'reveal' && !revealDone));
   ring.classList.toggle('slim', phase === 'choose');
-  document.body.classList.toggle('choosing', phase === 'choose'); document.body.classList.toggle('career', phase === 'career' || phase === 'pick');       // журналу до боя сказать нечего
+  document.body.classList.toggle('choosing', phase === 'choose'); document.body.classList.toggle('over', phase === 'over'); document.body.classList.toggle('career', phase === 'career' || phase === 'pick');       // журналу до боя сказать нечего
   document.body.classList.toggle('counting', !!(seq && seq.cnt && seq.cnt.me));   // полосе и кнопке — столько места, сколько надо
   var lw = document.getElementById('logWrap');
   lw.classList.toggle('off', phase === 'replay' || !!best);
@@ -8176,6 +8180,69 @@ function statCard(){
   return h;
 }
 
+/* РАЗБОР БОЯ. Две-три строки словами: что доходило, на чём ловили и одна привычка,
+   которая стоила дороже всего. Всё из тех же записей, что и таблица ниже; d — числа
+   строки, по ним пробник review.js пересчитывает правду. */
+var REV_G = {jab:'прямого', uppercut:'апперкота', hook:'хука', kick:'удара ногой', spinLand:'удара с разворота', crossLand:'кросса', duo:'двойки', mix:'связки', cpunch:'коротких в клинче', cknee:'коленей в клинче',
+             gpunch:'ударов сверху в голову', gbody:'ударов сверху по корпусу', upkick:'ударов с низа', elbow:'локтей', sbody:'коленей на земле', pound:'града ударов', bpunch:'ударов сзади', shoot:'проходов в ноги', throw:'бросков',
+             kimura:'кимуры', leglock:'узла на ногу', tri:'треугольника', armbar:'рычага локтя', rnc:'удушения сзади'};
+var REV_WHY = {slip:'нырял', block:'закрывал голову', bblock:'закрывал корпус', step:'отступал', cross:'замахивался', spin:'замахивался', shoot:'шёл в ноги', clinchIn:'входил в клинч', sprawl:'делал спраул',
+               jab:'бил сам', uppercut:'бил сам', hook:'бил сам', kick:'бил сам', duo:'бил сам', mix:'бил сам', crossLand:'бил сам', spinLand:'бил сам', cknee:'бил сам', cpunch:'бил сам', breakout:'разрывал клинч', frame:'упирался', throw:'шёл на бросок',
+               standup:'вставал', sweep:'выбирался снизу', shed:'выбирался снизу', spinout:'выбирался снизу', bridge:'выбирался снизу', reguard:'выбирался снизу', toguard:'выбирался снизу', gblock:'закрывался снизу', neckdef:'берёг шею'};
+var REV_ORD = ['', 'первом', 'втором', 'третьем', 'четвёртом', 'пятом', 'шестом', 'седьмом', 'восьмом'];
+function plural(n, a, b, c){ var d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d > 1 && d < 5 && (h < 12 || h > 14) ? b : c; }
+function revLvl(c){ return c.lvl && (ACT[c.id].level || /Land$/.test(c.id)) ? (c.lvl === 'body' ? ' в корпус' : ' в голову') : ''; }
+function review(i){
+  var j = 1 - i, n, k, r, c, o, A = {}, H = {}, all = 0, hit = 0, res = [], more = [], runs = [], run = null, pos = 0, ctr = 0, used = 0, tired = 0, rope = 0, gs = 0, gOk = 0, td = 0, tdOk = 0, foe = {}, foeAll = 0, low = 0;
+  if(!bouts.length) return res;
+  for(n = 0; n < bouts.length; n++){
+    r = bouts[n]; c = r.choices[i]; o = r.out[i]; var q = r.choices[j], p = r.out[j], land = /Land$/.test(c.id), be = r.before || {}, up = !r.mma || be.pos === 'stand';
+    if(o.type === 'atk'){ all++; k = A[c.id] || (A[c.id] = {n:0, of:0, dmg:0, ok:[]}); k.of++; k.ok.push(o.dmg > 0); if(o.dmg > 0){ hit++; k.n++; k.dmg += o.dmg; } if(be.st && be.st[i] < LOW_ST) tired++; }
+    if(p.dmg > 0){ k = q.id + '/' + (revLvl(q) ? q.lvl : ''); k = H[k] || (H[k] = {key:k, c:q, n:0, dmg:0, why:{}}); k.n++; k.dmg += p.dmg; if(REV_WHY[c.id]) k.why[REV_WHY[c.id]] = (k.why[REV_WHY[c.id]] || 0) + 1; }
+    if(!land){                                   // удар замаха — тот же ход, а не новый
+      if(run && run.id === c.id) run.n++; else runs.push(run = {id:c.id, n:1, at:pos, hit:0});
+      if(o.type === 'atk' && !run.hit && run.n > 2 && ACT[q.id].kind === 'defense' && (o.mult || 0) <= .5){ run.hit = run.n; run.by = q.id; }
+      pos++;
+      if(up && be.ctr && be.ctr[i]){ ctr++; if(ACT[c.id].kind === 'attack' && c.id !== 'cross' && c.id !== 'spin') used++; }
+    }
+    if(up && be.rg === (i ? 2 : -2)) rope++;
+    if(ACT[c.id].kind === 'defense' && p.type === 'atk'){ gs++; if(p.dmg === 0 || p.mult <= .5) gOk++; }
+    if(p.type === 'atk'){ foeAll++; k = q.id + '/' + (revLvl(q) ? q.lvl : ''); (foe[k] || (foe[k] = {c:q, n:0})).n++; }
+    if(q.id === 'shoot'){ td++; if(p.ok) tdOk++; }
+    if(r.mma && be.pos !== 'stand' && be.pos !== 'clinch' && be.top === j) low++;
+  }
+  var b = null, h = null, name = function(id){ return id === 'spin' || id === 'spinLand' ? 'удар с разворота' : ACT[id].name.toLowerCase(); }, cap = function(s){ return s.charAt(0).toUpperCase() + s.slice(1); };
+  for(k in A) if(A[k].n && (!b || A[k].dmg > A[b].dmg)) b = k;
+  for(k in H) if(!h || H[k].dmg > h.dmg) h = H[k];
+  res.push({k:'best', ic:'🎯', d:b ? {hit:hit, all:all, id:b, n:A[b].n, of:A[b].of, dmg:A[b].dmg} : {hit:hit, all:all},
+            t:!all ? 'За весь бой ни одного удара.' : !b ? 'Ударов ' + all + ', не дошёл ни один.' : 'Дошло ' + hit + ' ' + plural(hit, 'удар', 'удара', 'ударов') + ' из ' + all + '. Главный — ' + name(b) + ': ' + A[b].n + ' из ' + A[b].of + ', −' + A[b].dmg + '.'});
+  r = bouts[bouts.length - 1];
+  if(r.tap === i && r.before && r.before.sub) res.push({k:'tap', ic:'🩹', d:{kind:r.before.sub.kind}, t:'Сдался от ' + REV_G[r.before.sub.kind] + '. Вырываться легче, пока приём не затянут.'});
+  else if(h){
+    var w = null; for(k in h.why) if(!w || h.why[k] > h.why[w]) w = k; if(w && (h.why[w] < 2 || h.why[w] * 2 < h.n)) w = null;
+    res.push({k:'hurt', ic:'🩹', d:{key:h.key, n:h.n, dmg:h.dmg, why:w, whyN:w ? h.why[w] : 0},
+              t:'Больше всего досталось от ' + (REV_G[h.c.id] || name(h.c.id)) + revLvl(h.c) + ': ' + h.n + ' ' + plural(h.n, 'раз', 'раза', 'раз') + ', −' + h.dmg + (w ? '. ' + (h.why[w] === h.n ? 'Каждый раз' : 'Из них ' + h.why[w]) + ' — когда ' + w : '') + '.'});
+  }
+  runs.forEach(function(q){ if(q.n >= 3 && q.hit) more.push({k:'rep', ic:'🔁', w:4 + 2 * q.n, d:q, t:cap(name(q.id)) + ' ' + q.n + ' ' + plural(q.n, 'раз', 'раза', 'раз') + ' подряд — на ' + (REV_ORD[q.hit] || q.hit + '-м') + ' соперник уже ' + (q.by === 'step' ? 'отошёл' : q.by === 'slip' ? 'нырнул' : 'закрылся') + '.'}); });
+  for(k in A){ var z = A[k], m = z.of >> 1, a1 = z.ok.slice(0, m).filter(Boolean).length, a2 = z.ok.slice(-m).filter(Boolean).length;
+    if(!z.n && z.of > 1) more.push({k:'dud', ic:'🚫', w:3 + 2 * z.of, d:{id:k, of:z.of}, t:cap(name(k)) + ' не ' + (/^(двойка|связка)/.test(name(k)) ? 'дошла' : /^колено/.test(name(k)) ? 'дошло' : /^(удары|короткие|локти)/.test(name(k)) ? 'дошли' : 'дошёл') + ' ни разу из ' + z.of + '. Ищи другой момент.'});
+    if(m > 2 && a1 - a2 >= m * .4 || m === 2 && a1 === 2 && !a2) more.push({k:'fade', ic:'🔁', w:4 + 6 * (a1 - a2) / m, d:{id:k, n:z.of, h:m, a:a1, b:a2}, t:cap(name(k)) + ': сначала дошло ' + a1 + ' из ' + m + ', под конец ' + a2 + ' из ' + m + '. Меняй удары.'}); }
+  for(k in foe) if(foe[k].n > 1 && foe[k].n * 4 >= foeAll && !Object.keys(foe).some(function(z){ return foe[z].n > foe[k].n; })) more.push({k:'foe', ic:'👀', w:1 + 6 * foe[k].n / foeAll, d:{key:k, n:foe[k].n, of:foeAll}, t:'Чаще всего соперник бил так: ' + name(foe[k].c.id) + revLvl(foe[k].c) + ' — ' + foe[k].n + ' из ' + foeAll + ' ударов.'});
+  if(ctr >= 2 && used * 2 <= ctr) more.push({k:'ctr', ic:'↯', w:5 + 2 * (ctr - used), d:{n:ctr, used:used}, t:'Контратака была готова ' + ctr + ' ' + plural(ctr, 'раз', 'раза', 'раз') + (used ? ', а ударил только ' + used + ' ' + plural(used, 'раз', 'раза', 'раз') : ', но ответного удара не было') + '.'});
+  if(tired >= 2) more.push({k:'tired', ic:'🥵', w:4 + 2 * tired, d:{n:tired}, t:'Без сил ' + plural(tired, 'выброшен', 'выброшено', 'выброшено') + ' ' + tired + ' ' + plural(tired, 'удар', 'удара', 'ударов') + ': такие бьют на треть слабее. Отдыхай шагом назад или блоком.'});
+  if(rope >= 3) more.push({k:'rope', ic:'🪢', w:3 + 1.6 * rope, d:{n:rope}, t:'Спиной к канатам ' + plural(rope, 'прошёл', 'прошло', 'прошло') + ' ' + rope + ' ' + plural(rope, 'размен', 'размена', 'разменов') + ': там бьют больнее и отступать некуда.'});
+  if(low >= 3) more.push({k:'under', ic:'⬇️', w:3 + 1.4 * low, d:{n:low}, t:'Снизу в партере ' + plural(low, 'прошёл', 'прошло', 'прошло') + ' ' + low + ' ' + plural(low, 'размен', 'размена', 'разменов') + '. Вставай или выходи, пока он не устроился.'});
+  if(td >= 2 && tdOk * 2 >= td) more.push({k:'td', ic:'🤼', w:4 + 2.5 * tdOk, d:{n:td, ok:tdOk}, t:'Соперник перевёл в партер ' + tdOk + ' ' + plural(tdOk, 'раз', 'раза', 'раз') + ' из ' + td + '. Проход глушит спраул, ловит апперкот.'});
+  if(gs > 2) more.push({k:'guess', ic:'🛡️', w:gOk * 3 <= gs ? 3 + gs : 2, d:{n:gs, ok:gOk}, t:'Защита под удар: угадано ' + gOk + ' из ' + gs + '.' + (gOk * 3 <= gs ? ' Смотри, куда он бьёт чаще, и закрывай там.' : '')});
+  more.sort(function(a, b){ return b.w - a.w; });
+  return res.concat(more).slice(0, 3);
+}
+function reviewCard(){
+  if(!bouts.length) return '';
+  function row(ic, t){ return '<div class="q"><i>' + ic + '</i><span>' + t + '</span></div>'; }
+  return '<div class="hdr">Разбор</div><div class="card rv">' + (mode === 'cpu' ? review(0).map(function(q){ return row(q.ic, q.t); }).join('')
+    : [0, 1].map(function(i){ return review(i).slice(1).map(function(q){ return row(F[i].ico, q.t); }).join(''); }).join('')) + '</div>';
+}
 function screenOver(){
   var v = verdict();
   /* Реплика победителя — та же, что и поза, и берётся из записи: пересмотр
@@ -8197,7 +8264,7 @@ function screenOver(){
     say += '<div class="card"><b class="gold">🏅 ' + BELTS[careerFoe] + ' ТВОЙ</b>' + (cs.kits === careerFoe + 1 ? 'Открыта форма «' + KITS[cs.kits].n + '».' : '') +
            (cs.stage < CAREER.length ? '<br>На следующий бой: здоровье ' + cs.hp + (hk.length ? ', травмы с тобой: ' + hk.map(function(q){ return INJ_ICO[q]; }).join(' ') : ', травм нет') + '.' : '') + '</div>';
   }
-  return '<h1>' + v.t + '</h1><div class="sub">' + v.s + '</div>' + say + statCard() +
+  return '<h1>' + v.t + '</h1><div class="sub">' + v.s + '</div>' + say + reviewCard() + statCard() +
     '<div class="spacer"></div>' +
     (!RM && bestPick() ? '<div class="row"><button class="btn gold" data-go="replay">▶ ВЕСЬ БОЙ</button><button class="btn gold" data-go="best">🎬 МОМЕНТ</button></div>'
       : '<button class="btn gold big" data-go="replay">▶ СМОТРЕТЬ ВЕСЬ БОЙ</button>') +
