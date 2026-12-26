@@ -1807,12 +1807,14 @@ Boxer.prototype.solve = function(ox, oy, it){
   ox = ox || 0; oy = oy || 0; it = it || 0;
   var fx = this.fix && this.fix.w > 0 ? this.fix : null;       // точный контакт, см. contactPass
   this.so = [ox, oy];                                          // сдвиг таза, принятый для контакта
-  var hip = {x:this.hx.x + ox, y:this.hy.x + oy};
+  var hip = {x:this.hx.x + ox, y:Math.min(this.hy.x + oy, FLOOR - 2.8)};
   var lo = TORSO * SPINE, hi = TORSO - lo;
   var up = {x:Math.sin(lean) * f, y:-Math.cos(lean)};
   var fw = {x:Math.cos(lean) * f, y:Math.sin(lean) * f};
   var chest = {x:hip.x + up.x * lo, y:hip.y + up.y * lo};
   var a2 = lean + bnd;                             // верхнее звено доламывается
+  var nk = (chest.y - (FLOOR - 3)) / hi;           // лежащего удар сверху вдавливал плечами в настил: ковёр не пускает
+  if(Math.cos(a2) < nk) a2 = (a2 < 0 ? -1 : 1) * Math.acos(clamp(nk, -1, 1));
   var up1 = {x:Math.sin(a2) * f, y:-Math.cos(a2)};
   var fw1 = {x:Math.cos(a2) * f, y:Math.sin(a2) * f};
   var neck = {x:chest.x + up1.x * hi, y:chest.y + up1.y * hi};
@@ -1949,6 +1951,7 @@ function contactOf(i, rec){
   var c = rec.choices[i], o = rec.out[i], q = rec.choices[1 - i];
   if(!c || !o || o.type !== 'atk' || !CONTACT[c.id] && !GHIT[c.id]) return null;
   if(game === 'mma' && c.id !== 'cpunch' && RP.pos !== 'stand') return GHIT[c.id] && o.dmg > 0 && RP.top === i ? {id:c.id, lvl:c.id === 'gbody' ? 'body' : 'head', guard:null, leg:false, k:1} : null;
+  if(!CONTACT[c.id]) return null;                    // бил сверху, а соперник уже встал: вести кулак больше не к чему
   var lvl = c.lvl || 'head', shut = o.clash ? 'clash' : !o.blind && q && shutBy(c, q);
   if(!(o.dmg > 0) && !shut) return null;
   return {id:c.id, lvl:lvl, guard:shut, leg:!!CONTACT[c.id].leg, k:CONTACT[c.id].leg ? 1 : leadOf(c.id)};
@@ -4236,6 +4239,9 @@ function ragHit(b, mode, id, lvl, back){
      и кукла рисовалась бы в этой позе как есть. Доворачиваем сразу. */
   limitHinges(r, b.face, b.down);
   var im = impulseFor(id, lvl, mode, back);
+  if(mode !== 'down' && !r.supIn){                  // встал после нокдауна: без опор следующий удар ронял его сквозь ринг
+    MJ.Composite.add(wrld, [r.sup[0], r.sup[1], r.feet[0], r.feet[1]]); r.supIn = true;
+  }
   if(mode !== 'down'){                              // ступни держат настил, верх качается
     r.sup[0].stiffness = im.sup[0]; r.sup[0].damping = .05;
     r.sup[1].stiffness = im.sup[1]; r.sup[1].damping = .04;
@@ -4245,7 +4251,7 @@ function ragHit(b, mode, id, lvl, back){
   push(r.torso, im.torso, im.tspin);
   if(im.leg) for(k = 0; k < 2; k++){ push(r.legs[k][0], im.leg, 0); push(r.legs[k][1], im.leg, 0); }
   b.rd = {mode:mode, t:0, phase:'sim', blend:0, still:0};
-  if(im.st && mode !== 'down') b.rd.st = {q:im.st, back:back, hx:r.sup[0].pointA.x, nx:r.sup[1].pointA.x - r.sup[0].pointA.x, fx:[r.feet[0].pointA.x, r.feet[1].pointA.x], k0:im.sup, kf:im.feet};
+  if(im.st && mode !== 'down') b.rd.st = {q:im.st, back:back, hx:r.sup[0].pointA.x, nx:r.sup[1].pointA.x - r.sup[0].pointA.x, fx:[r.feet[0].pointA.x, r.feet[1].pointA.x], fy:[r.feet[0].pointA.y, r.feet[1].pointA.y], k0:im.sup, kf:im.feet};
   return true;
 }
 
@@ -4288,7 +4294,10 @@ function ragStagger(rd, r){
   for(k = 0; k < 2; k++){                           // сперва задняя, потом передняя; назад — в том же порядке
     var o = k ? 0 : 150, u1 = clamp((t - 60 - o) / 170, 0, 1), u2 = clamp((t - (E - 390) - o) / 180, 0, 1);
     r.feet[k].pointA.x = S.fx[k] + bk * q.hip * (sstep(0, 1, u1) - sstep(0, 1, u2));
-    r.feet[k].pointA.y = FLOOR - ht * (Math.sin(Math.PI * u1) + Math.sin(Math.PI * u2));
+    /* Поймали на ударе ногой: стопа опускается с той высоты, где была. Раньше
+       опора прыгала на настил за кадр и тянула за собой таз — до самого пола. */
+    var air = Math.max(0, FLOOR - S.fy[k]), dn = 1 - sstep(0, 160 + air * 3.2, t);
+    r.feet[k].pointA.y = FLOOR - Math.max(air * dn, ht * (Math.sin(Math.PI * u1) + Math.sin(Math.PI * u2)));
     r.feet[k].stiffness = lerp1(S.kf, .6, sstep(0, 90, t));
   }
 }
@@ -4432,6 +4441,15 @@ function ragJ(b){
       }
     }
   }
+  /* Кукла плоская, а глубина у колена — из позы: вместе кость выходила в
+     полтора раза длиннее. Сгиб уходит вбок ровно настолько, сколько позволяет
+     длина, и за первые мгновения падения возвращается в плоскость. */
+  if(b.rd && !b.rd.st) for(k = 0; k < 2; k++){
+    var lj = legs[k], zm = (lj.hip.z + lj.foot.z) / 2, kz = b.rd.kz || (b.rd.kz = []);
+    if(kz[k] == null) kz[k] = lj.knee.z - zm;
+    lj.knee.z = zm + kz[k] * (1 - sstep(0, 260, b.rd.t));
+    boneTo(lj.hip, lj.knee, THIGH, FLOOR - MAT_KNEE); boneTo(lj.knee, lj.foot, SHIN, FLOOR - MAT_END); lj.pole = poleOf(lj.hip, lj.knee, lj.foot);
+  }
   var lo = TORSO_H * SPINE;
   return {hip:hip, up:up, fw:fw, chest:{x:hip.x + up.x * lo, y:hip.y + up.y * lo},
           up1:up, fw1:fw, lo:lo, wd:1,
@@ -4447,22 +4465,32 @@ function lp(a, b2, e){ var az = a.z || 0, bz = b2.z || 0; return {x:a.x + (b2.x 
    и отступ поперёк — и лерпятся эти доли: рука распрямляется и сгибается
    в другую сторону, а не схлопывается. */
 function limbLoc(a, m, e){
-  var dx = e.x - a.x, dy = e.y - a.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
-  var vx = m.x - a.x, vy = m.y - a.y;
-  return [(vx * ux + vy * uy) / L, ux * vy - uy * vx];
+  var ax = e.x - a.x, ay = e.y - a.y, az = (e.z || 0) - (a.z || 0), L = Math.sqrt(ax * ax + ay * ay + az * az) || 1, h = Math.hypot(ax, ay) || 1;
+  var vx = m.x - a.x, vy = m.y - a.y, vz = (m.z || 0) - (a.z || 0), al = (vx * ax + vy * ay + vz * az) / L;
+  var px = vx - al * ax / L, py = vy - al * ay / L, pz = vz - al * az / L, R = Math.sqrt(px * px + py * py + pz * pz);
+  return {l1:Math.sqrt(vx * vx + vy * vy + vz * vz), l2:Math.hypot(e.x - m.x, e.y - m.y, (e.z || 0) - (m.z || 0)), c:R > .05 ? clamp((py * ax - px * ay) / h / R, -1, 1) : 0, z:pz};
 }
-function lerpJoint(a0, m0, e0, a1, m1, e1, t){
+/* Кости не меняют длину и на переходе из куклы в позу: если локоть гнётся в
+   другую сторону, сустав обходит линию плечо — кисть сбоку, а не сквозь неё.
+   Раньше бедро с голенью на полсекунды схлопывались вдвое, а когда кисть
+   проходила у плеча, локоть улетал на сотню единиц. */
+function lerpJoint(a0, m0, e0, a1, m1, e1, t, out){
   var s = lp(a0, a1, t), h = lp(e0, e1, t), d0 = limbLoc(a0, m0, e0), d1 = limbLoc(a1, m1, e1);
-  var al = d0[0] + (d1[0] - d0[0]) * t, pe = d0[1] + (d1[1] - d0[1]) * t;
-  var dx = h.x - s.x, dy = h.y - s.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
-  return {x:s.x + ux * al * L - uy * pe, y:s.y + uy * al * L + ux * pe};
+  var l1 = lerp1(d0.l1, d1.l1, t), l2 = lerp1(d0.l2, d1.l2, t), c = clamp(lerp1(d0.c, d1.c, t), -1, 1), w = Math.sqrt(1 - c * c);
+  var ax = h.x - s.x, ay = h.y - s.y, az = h.z - s.z, d = Math.sqrt(ax * ax + ay * ay + az * az) || .001, dc = clamp(d, Math.abs(l1 - l2) + .01, l1 + l2 - .01);
+  ax /= d; ay /= d; az /= d;
+  var al = (dc * dc + l1 * l1 - l2 * l2) / (2 * dc), R = Math.sqrt(Math.max(0, l1 * l1 - al * al)), g = Math.hypot(ax, ay), nx = g > .01 ? -ay / g : 1, ny = g > .01 ? ax / g : 0;
+  var wx = -az * ny, wy = az * nx, wz = ax * ny - ay * nx, zz = lerp1(d0.z, d1.z, t); if((Math.abs(zz) > .5 ? zz : out) * wz < 0) w = -w;
+  var px = nx * c + wx * w, py = ny * c + wy * w, pz = wz * w;
+  return {x:s.x + ax * al + px * R, y:s.y + ay * al + py * R, z:s.z + az * al + pz * R, pole:{x:px, y:py, z:pz}};
 }
 function lerpJ(A, C, e){
   var k, arms = [], legs = [];
   for(k = 0; k < 2; k++){
     var a0 = A.arms[k], a1 = C.arms[k], l0 = A.legs[k], l1 = C.legs[k];
-    arms.push({sh:lp(a0.sh, a1.sh, e), el:lerpJoint(a0.sh, a0.el, a0.hand, a1.sh, a1.el, a1.hand, e), hand:lp(a0.hand, a1.hand, e)});
-    legs.push({hip:lp(l0.hip, l1.hip, e), knee:lerpJoint(l0.hip, l0.knee, l0.foot, l1.hip, l1.knee, l1.foot, e), foot:lp(l0.foot, l1.foot, e)});
+    var je = lerpJoint(a0.sh, a0.el, a0.hand, a1.sh, a1.el, a1.hand, e, k ? -1 : 1), jk = lerpJoint(l0.hip, l0.knee, l0.foot, l1.hip, l1.knee, l1.foot, e, k ? -1 : 1);
+    arms.push({sh:lp(a0.sh, a1.sh, e), el:je, hand:lp(a0.hand, a1.hand, e), pole:je.pole});
+    legs.push({hip:lp(l0.hip, l1.hip, e), knee:jk, foot:lp(l0.foot, l1.foot, e), pole:jk.pole});
   }
   return {hip:lp(A.hip, C.hip, e), up:lp(A.up, C.up, e), fw:lp(A.fw, C.fw, e),
           chest:lp(A.chest, C.chest, e), up1:lp(A.up1, C.up1, e), fw1:lp(A.fw1, C.fw1, e),
@@ -4472,19 +4500,63 @@ function lerpJ(A, C, e){
           arms:arms, legs:legs};
 }
 function poseOf(b){
-  if(!b.rd) return b.down ? aboveMat(b.J) : b.J;
+  if(!b.rd) return aboveMat(b.J);
   var rj = ragJ(b);
   if(b.rd.phase !== 'blend') return aboveMat(rj);
   var e = b.rd.blend; e = e * e * (3 - 2 * e);
   return aboveMat(lerpJ(rj, b.J, e));
 }
-/* Кости куклы опираются на настил своей толщиной, а сустав между ними мог
-   уйти на единицу-две под него. */
+/* Ни один сустав не ниже настила. Просто поднять колено нельзя: кость
+   растянется. Поэтому колено (локоть) поворачивается вокруг линии бедро —
+   стопа вбок, как у человека на ковре, и длины костей не меняются. */
+var MAT_KNEE = 1.5, MAT_END = .6;
+function limbOver(S, M, E, m, me, out){
+  if(M.y <= m && E.y <= me) return null;
+  var sz = S.z || 0, mx = M.x - S.x, my = M.y - S.y, mz = (M.z || 0) - sz, l1 = Math.sqrt(mx * mx + my * my + mz * mz) || .001;
+  var l2 = Math.hypot(E.x - M.x, E.y - M.y, (E.z || 0) - (M.z || 0)) || .001;
+  E.y = Math.min(E.y, me);
+  var ax = E.x - S.x, ay = E.y - S.y, az = (E.z || 0) - sz, d = Math.sqrt(ax * ax + ay * ay + az * az) || .001, dc = clamp(d, Math.abs(l1 - l2) + .01, l1 + l2 - .01);
+  ax /= d; ay /= d; az /= d;
+  if(dc !== d){ E.x = S.x + ax * dc; E.z = sz + az * dc; E.y = Math.min(me, S.y + ay * dc); }
+  var al = (dc * dc + l1 * l1 - l2 * l2) / (2 * dc), R = Math.sqrt(Math.max(0, l1 * l1 - al * al)), h = Math.sqrt(Math.max(0, 1 - ay * ay));
+  var o = mx * ax + my * ay + mz * az, px = mx - o * ax, py = my - o * ay, pz = mz - o * az, pl = Math.sqrt(px * px + py * py + pz * pz);
+  if(pl < 1e-3){ px = 0; py = 0; pz = out; pl = 1; }
+  px /= pl; py /= pl; pz /= pl;
+  if(S.y + ay * al + py * R > m && h > .02){
+    var ux = -ax * ay / h, uy = h, uz = -az * ay / h;                   // «вниз» поперёк линии
+    var vx = ay * uz - az * uy, vz = ax * uy - ay * ux;                 // и «вбок»: без высоты
+    var a = Math.acos(clamp((m - S.y - ay * al) / (R * h || 1), -1, 1)), pv = px * vx + pz * vz, sg = Math.abs(pv) > .02 ? (pv < 0 ? -1 : 1) : (vz * out < 0 ? -1 : 1);
+    var c = Math.cos(a), q = Math.sin(a) * sg;
+    px = ux * c + vx * q; py = uy * c; pz = uz * c + vz * q;
+  }
+  M.x = S.x + ax * al + px * R; M.y = S.y + ay * al + py * R; M.z = sz + az * al + pz * R;
+  if(M.y > m + .01){                                  // конечность сложена вдвое (кисть у плеча): крутить вокруг оси нечего, кладём кость вдоль настила
+    var dy = Math.min(m - S.y, l1), hx = M.x - S.x, hz = M.z - sz, hl = Math.hypot(hx, hz), w = Math.sqrt(Math.max(0, l1 * l1 - dy * dy));
+    if(hl < .5){ hx = 0; hz = out; hl = 1; }
+    M.x = S.x + hx / hl * w; M.y = S.y + dy; M.z = sz + hz / hl * w; px = hx / hl; py = 0; pz = hz / hl;
+  }
+  return {x:px, y:py, z:pz};
+}
+/* То же для куклы: колено держит физика, поэтому упёршаяся в настил стопа
+   скользит по нему, а не выталкивает колено к груди. */
+function boneTo(a, q, l, m){
+  var x = q.x - a.x, y = q.y - a.y, z = (q.z || 0) - (a.z || 0), d = Math.sqrt(x * x + y * y + z * z) || 1;
+  y = Math.min(y / d * l, m - a.y); x /= d; z /= d;
+  var h = Math.hypot(x, z), w = Math.sqrt(Math.max(0, l * l - y * y)); if(h < .02){ x = 1; h = 1; }
+  q.x = a.x + x / h * w; q.y = a.y + y; q.z = (a.z || 0) + z / h * w;
+}
+function poleOf(s, m, e){
+  var ax = e.x - s.x, ay = e.y - s.y, az = e.z - s.z, L = ax * ax + ay * ay + az * az || 1, x = m.x - s.x, y = m.y - s.y, z = m.z - s.z, k = (x * ax + y * ay + z * az) / L;
+  x -= ax * k; y -= ay * k; z -= az * k; L = Math.sqrt(x * x + y * y + z * z);
+  return L < .3 ? null : {x:x / L, y:y / L, z:z / L};
+}
 function aboveMat(J){
-  var m = FLOOR - .6;
+  var hd = J.head, n = J.neck, top = FLOOR - 4.5;                        // голова лежит на настиле затылком, а не в нём
+  if(hd.y > top){ var hl = Math.hypot(hd.x - n.x, hd.y - n.y), hy = clamp(top - n.y, -hl, hl), sx = hd.x < n.x ? -1 : 1; hd.y = n.y + hy; hd.x = n.x + sx * Math.sqrt(Math.max(0, hl * hl - hy * hy)); }
   for(var k = 0; k < 2; k++){
-    var a = J.arms[k], l = J.legs[k];
-    a.el.y = Math.min(a.el.y, m); a.hand.y = Math.min(a.hand.y, m); l.knee.y = Math.min(l.knee.y, m); l.foot.y = Math.min(l.foot.y, m);
+    var a = J.arms[k], l = J.legs[k], o = k ? -1 : 1, p;
+    if((p = limbOver(l.hip, l.knee, l.foot, FLOOR - MAT_KNEE, FLOOR - MAT_END, o))) l.pole = p;
+    if((p = limbOver(a.sh, a.el, a.hand, FLOOR - MAT_END, FLOOR - MAT_END, o))) a.pole = p;
   }
   return J;
 }
@@ -5530,7 +5602,7 @@ function g3Bones(J, b){
     B['armL' + k] = g3Basis(el, v3sub(hn, el), Za, -ba);
     var hb = B['armL' + k]; B['hand' + k] = {o:hn, x:hb.x, y:hb.y, z:hb.z, s:hb.s};
     var sd = b ? b.side : 0, Zl = Z;
-    if(L.pole) Zl = v3nrm(v3mul(v3crs(v3sub(ft, hp), [L.pole.x, -L.pole.y, L.pole.z]), f)); else sd = 0;   // ось колена — поперёк плоскости сгиба
+    if(L.pole) Zl = v3nrm(v3mul(v3crs(v3sub(ft, hp), [L.pole.x, -L.pole.y, L.pole.z]), -bl)); else sd = 0;   // ось колена — поперёк плоскости сгиба
     B['legU' + k] = g3Basis(hp, v3sub(kn, hp), Zl, bl);
     var sb = B['legL' + k] = g3Basis(kn, v3sub(ft, kn), Zl, bl);
     /* Стопа на настиле стоит плоско носком к сопернику, задняя развёрнута
@@ -6929,6 +7001,9 @@ function frame(now){
   if(paused) raw = 0;
   crowdStep(raw);
   var ms = raw;
+  /* Победитель сам падал в этом размене и уже встал: повтор кончается на ударе.
+     Иначе бой заканчивался лежащим победителем, который вскакивал за кадр. */
+  if(best && seq && best.cut && seq.t - seq.imp > 215) bestStop();
   if(best && seq) ms = bestMs(raw);
   else if(freeze > 0){ freeze -= raw; ms = 0; }
   else if(slowT > 0){ slowT -= raw; ms = raw * 0.34; }
@@ -9548,7 +9623,7 @@ function bestPick(){
   if(L.broke && L.broke.why && bouts.length) return {n:n - 1, who:L.broke.i};           // сломал ногу о блок: смотрим на его удар
   if(L.ko[1 - w] && !(L.tap >= 0) && !L.broke && bestHit(L, w)) return {n:n - 1, who:w};
   for(i = 0; i < n; i++){                                                                // по очкам и сдачей — самый тяжёлый удар победителя
-    var r = bouts[i], d = bestHit(r, w); if(d) d += r.fell && r.fell[1 - w] ? 100 : 0;
+    var r = bouts[i], d = bestHit(r, w); if(d) d += r.fell && r.fell[1 - w] ? 100 : 0; if(d && fellIn(r, w)) d *= .2;
     if(d > top){ top = d; q = {n:i, who:w}; }
   }
   return q;
@@ -9557,7 +9632,7 @@ function bestStart(){
   var q = RM ? null : bestPick(), i; if(!q) return false;
   var r = bouts[q.n];
   clearTimeout(rpTimer); clearTimeout(openT); replay = null; paused = false;
-  best = {n:q.n, who:q.who, t:0, fell:fellIn(r, 1 - q.who) || fellIn(r, q.who), px:null, py:0, vol:r3d && g3Init()};
+  best = {n:q.n, who:q.who, t:0, fell:fellIn(r, 1 - q.who) || fellIn(r, q.who), cut:fellIn(r, q.who), px:null, py:0, vol:r3d && g3Init()};
   winFx = 0; conf.length = 0; cams.length = 0; intro = null; refOff();
   sceneBefore(r);
   for(i = 0; i < 14; i++){ driveIdle(); settle(1 / 60); }
